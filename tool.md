@@ -1,0 +1,48 @@
+---
+title: "Game Hub"
+source: "https://github.com/HansHugli/gamehub"
+summary: "A set of small puzzle and card games as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
+updated: "2026-11-27"
+---
+
+# Game Hub
+
+## What it does
+
+Game Hub is a website of small games for a quick break. Each game is a plain web page, made to play well in Safari on a phone: nothing on a page can be selected, and a swipe is never taken by the browser. It is a static site written in TypeScript, built with Vite and published on GitHub Pages at https://hanshugli.github.io/gamehub/. A hub page links to each game.
+
+## Features
+
+- **Twofold**: slide numbered tiles on a 4 by 4 board; equal tiles join; the goal is 4096 and play goes on after it; keeps the best score.
+- **Word Ladder**: change one four-letter word into another a letter at a time, every step a word; undo a step or ask for the next one; forty chosen pairs first, then made-up puzzles without end.
+- **Balance**: a grid of circles and squares (6, 8 or 10 wide); no three alike in a line, equal counts per row and column, no two rows or columns the same; each puzzle has one answer; broken rules are marked and "Show me a step" explains one cell.
+- **Decant**: pour colours between bottles until each holds one colour; four, seven or ten colours; every puzzle checked to be possible; undo and a hint.
+- **Solitaire**: Klondike, turning one card or three; tap or drag a card; eight card backs; undo, a hint, and "Finish it" once every card is in sight.
+- **Cube Paint**: a 3D puzzle drawn with three.js; roll a cube over tiles so its faces stamp the colours each tile asks for; twenty levels, then made-up levels, each with a par, undo and a hint.
+- **Sudoku**: squares that hold an even number are tinted, so few numbers are given; small (6 by 6), gentle and tricky puzzles; notes, undo and a hint with its reason.
+- **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
+
+## How to run it
+
+- Play: open https://hanshugli.github.io/gamehub/ in any browser.
+- One-time setup for development: `npm install` (Node 24 or newer).
+- Run locally: `npm run dev` (a local Vite server); `npm run preview` serves a finished build.
+- Check: `npm run check` runs the TypeScript typecheck and the tests (`npm test`, Node's test runner over the `*.test.ts` file of each game's rules).
+- Build: `npm run build` writes the site to `dist/`.
+- Publish: every push to `main` checks, builds and publishes the site with GitHub Actions (`.github/workflows/pages.yml`). `npm run ship` checks, cuts a release (version, changelog, tag), builds and pushes.
+- Add a game: a folder with its `index.html`, its code under `src/<game>/`, its page in `vite.config.ts` and a card in the hub's `index.html`.
+- Word Ladder's word list is made by `scripts/make-words.ts` from the SCOWL lists (package `wordlist-english`); notices are in `src/ladder/WORDS-COPYRIGHT.txt`.
+
+## Where its data lives
+
+- Each player's games are saved in that browser's local storage, under keys that start with `gamehub.`. Nothing is kept on a server.
+- Clearing site data, or a private window, loses saved games and scores; the games still play without saving.
+- In git: the pages, the code under `src/`, the word list, the tests and the publish workflow. Not in git: `dist/` and `node_modules/`.
+
+## Limits and privacy
+
+- The pages make no network requests of their own: no accounts, no tracking, no ads, no fonts or scripts from other sites.
+- Saved games stay on one device and one browser; there is no sync.
+- Built for Safari on a phone; which other browsers have been tried is not checked.
+- The tests cover the rules of each game, not the screens; the screens are checked by hand.
+- The repo and the site are public.
