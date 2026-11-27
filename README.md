@@ -4,6 +4,8 @@ Small browser games for a quick break. They are plain web pages, built to play w
 
 Play: https://hanshugli.github.io/gamehub/
 
+See [tool.md](tool.md) for what the app does, where its data lives and its limits.
+
 ## Games
 
 - **Twofold**: slide numbered tiles on a 4 by 4 board. Two equal tiles that meet join into one of twice the value. The goal is the 4096 tile, and play goes on after it. The game in progress and the best score are kept in the browser. New game sits in the top bar, away from the board, and asks before it ends a game under way.
