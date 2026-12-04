@@ -2,6 +2,17 @@
 
 All notable changes to Game Hub are documented in this file.
 
+## [0.1.7](https://github.com/HansHugli/gamehub/compare/v0.1.6...v0.1.7) (2026-12-04)
+
+### Features
+
+* **glimmer:** Glimmer, a match-three game with diagonal lines and animated combos ([22fad7c](https://github.com/HansHugli/gamehub/commit/22fad7c66fae0e932c4d445f4fd40a982685fb35))
+
+### Documentation
+
+* add tool.md ([a597670](https://github.com/HansHugli/gamehub/commit/a597670cc2b0de014fc417ec4b464f354981f801))
+* bring the README in line with the code ([51227fd](https://github.com/HansHugli/gamehub/commit/51227fdf373822e4a847d71d43d0b74d7af43b14))
+
 ## [0.1.6](https://github.com/HansHugli/gamehub/compare/v0.1.5...v0.1.6) (2026-11-16)
 
 ### Features
