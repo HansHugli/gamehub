@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#10151f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Glimmer" />
+    <title>Glimmer</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310151f'/%3E%3Crect x='5' y='5' width='10' height='10' rx='2.5' fill='%234cc2b0'/%3E%3Crect x='17' y='5' width='10' height='10' rx='2.5' fill='%232f4a6b'/%3E%3Crect x='5' y='17' width='10' height='10' rx='2.5' fill='%232f4a6b'/%3E%3Crect x='17' y='17' width='10' height='10' rx='2.5' fill='%238e3fd0'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="../src/base.css" />
+    <link rel="stylesheet" href="../src/glimmer/glimmer.css" />
+  </head>
+  <body class="game-page glimmer">
+    <header class="bar">
+      <a class="btn back" href="../" aria-label="Back to all games">‹ Games</a>
+      <h1>Glimmer</h1>
+      <button class="btn" id="new" type="button">New game</button>
+    </header>
+    <main class="play" id="play">
+      <section class="strip" aria-label="How the game stands">
+        <div class="stat"><span>Level</span><b id="level">1</b></div>
+        <div class="stat"><span>Score</span><b id="score">0</b></div>
+        <div class="stat"><span>Best</span><b id="best">0</b></div>
+        <div class="stat"><span>Time</span><b id="time">0:00</b></div>
+        <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+        <p class="to-next" id="to-next"></p>
+      </section>
+      <section class="climb" id="climb">
+        <div class="frame" id="frame">
+          <div class="well" id="well" aria-label="The board"></div>
+          <div class="fx" id="fx" aria-hidden="true"></div>
+        </div>
+      </section>
+      <section class="desk">
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <div class="tools">
+          <button class="btn" id="hint" type="button">Show me a move</button>
+          <button class="btn" id="scores-open" type="button">Scores</button>
+          <button class="btn" id="rules-open" type="button">Rules</button>
+        </div>
+      </section>
+    </main>
+    <div class="veil" id="confirm" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h2 id="confirm-title">New game</h2>
+        <p id="confirm-text"></p>
+        <div class="dialog-row">
+          <button class="btn" id="confirm-no" type="button">Keep going</button>
+          <button class="btn btn-primary" id="confirm-yes" type="button">End it and start over</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="scores" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="scores-title">
+        <h2 id="scores-title">Your scores</h2>
+        <p id="scores-text"></p>
+        <div class="list" id="list"></div>
+        <div class="dialog-row">
+          <button class="btn btn-primary" id="scores-close" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="rules" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+        <h2 id="rules-title">Rules</h2>
+        <p>Swap two pieces side by side, with a swipe or two taps. A swap must line up three or more alike: across, down or on a diagonal. Lined-up pieces clear, the ones above fall, and new ones drop in. Pieces that line up as they fall clear too, and every step of such a chain scores more.</p>
+        <p><b>Four in a line</b> makes a flare: when it clears, it blasts the pieces around it.<br /><b>Two lines that cross</b> make a star: it clears its whole row and column.<br /><b>Five in a line</b> makes a prism: swap it with any piece to clear every piece of that colour.<br />Swap two of these with each other for a much bigger blast.</p>
+        <p>Each level needs more points. Level 3 brings caged pieces, which cannot be moved; a line through one breaks the cage. Level 4 brings an eighth colour.</p>
+        <p>When no move is left, a shuffle in hand is used by itself. You get one at the start and one more at levels 3, 5, 7 and so on, up to two at a time. With none left, the game is over and goes into your list of scores with its level and time. The clock only counts; nothing runs out.</p>
+        <div class="dialog-row">
+          <button class="btn btn-primary" id="rules-close" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="../src/glimmer/main.ts"></script>
+  </body>
+</html>

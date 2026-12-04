@@ -2,7 +2,7 @@
 title: "Game Hub"
 source: "https://github.com/HansHugli/gamehub"
 summary: "A set of small puzzle and card games as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
-updated: "2026-11-27"
+updated: "2026-12-03"
 ---
 
 # Game Hub
@@ -20,6 +20,7 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Solitaire**: Klondike, turning one card or three; tap or drag a card; eight card backs; undo, a hint, and "Finish it" once every card is in sight.
 - **Cube Paint**: a 3D puzzle drawn with three.js; roll a cube over tiles so its faces stamp the colours each tile asks for; twenty levels, then made-up levels, each with a par, undo and a hint.
 - **Sudoku**: squares that hold an even number are tinted, so few numbers are given; small (6 by 6), gentle and tricky puzzles; notes, undo and a hint with its reason.
+- **Glimmer**: swap pieces to line up three or more across, down or diagonally; flares, stars and prisms from bigger lines, with animated combos; levels add colours and caged pieces; the game ends when no move or shuffle is left; a clock that never ends the game; a list of the best ten games with score, level, time and day.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
 
 ## How to run it
