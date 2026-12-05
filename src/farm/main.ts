@@ -1,4 +1,4 @@
-import { lockPage, stored } from "../shell.ts";
+import { keepOffline, lockPage, stored } from "../shell.ts";
 import { DOWN, LEFT, RIGHT, UP, animalArt, cropArt, iconArt, iconCopy, landArt, noise, personArt, type Dress, type Land, type Sprite } from "./art.ts";
 import {
   BREEDS,
@@ -51,10 +51,12 @@ import {
   newGame,
   npcOf,
   npcSpot,
+  packBackup,
   perform,
   pet,
   placeAt,
   reachOf,
+  readBackup,
   recipesFor,
   restore,
   seasonOf,
@@ -72,6 +74,7 @@ import {
   yearOf,
   type Animal,
   type AnimalKind,
+  type Backup,
   type Bite,
   type Fish,
   type Game,
@@ -817,6 +820,8 @@ const HELP: readonly string[] = [
   "Pick the rod and tap the pond to cast. The float may twitch as a fish tries the bait: wait. When it goes right under, tap to pull, and be quick with the better fish. Which fish bite depends on the season, the weather and the hour; rain brings them on.",
   "Tap the farmhouse and choose Cook to make a meal from what you carry. A fish has to be cooked before it is eaten. A meal gives far more energy than its makings and sells for more.",
   "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
+  "Menu, Backup saves the whole farm as a file or as text, and restores one. The farm is kept by the browser, so clearing the browser's data loses it: keep a backup.",
+  "To have the farm on your home screen: in Safari, tap Share, then Add to Home Screen. It then opens full screen and plays with no network. A farm on the home screen is kept apart from the one in Safari: make a backup in Safari first, and restore it there.",
   "There is a tune for each season, played more quietly at night and in the rain. Sound and music can each be turned off in Menu. A phone set to silent stays silent.",
 ];
 
@@ -906,6 +911,7 @@ function openMenu(): void {
           openMenu();
         },
       },
+      { label: "Backup", act: openBackup },
       {
         label: "Start over",
         act: () =>
@@ -916,6 +922,146 @@ function openMenu(): void {
       },
       { label: "Close", primary: true },
     ],
+  );
+}
+
+/** A farm in a few words, to tell one from another. */
+function farmText(farm: Game): string {
+  const animals = farm.animals.length ? `, ${plural(farm.animals.length, "animal")}` : "";
+  return `${dateText(farm.day)}, year ${yearOf(farm.day)}, with ${farm.coins.toLocaleString("en")} coins${animals}`;
+}
+
+/** Makes another farm the one that is played, in place of this one. */
+function takeFarm(farm: Game): void {
+  g = farm;
+  held = "";
+  land = landArt(seasonOf(g.day));
+  floats.length = 0;
+  weatherSound();
+  settle();
+  changed();
+  save();
+  restTune(0.5);
+}
+
+function askRestore(backup: Backup): void {
+  const when = backup.saved ? new Date(backup.saved) : null;
+  const made = when && !Number.isNaN(when.getTime()) ? ` It was made on ${when.toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" })}.` : "";
+  openSheet(
+    "Restore this farm?",
+    [h("p", "quote", `${farmText(backup.game)}.`), h("p", "", `${made} It takes the place of the farm you have now: ${farmText(g)}. That cannot be undone.`.trim())],
+    [
+      { label: "Keep my farm", primary: true, act: openBackup },
+      {
+        label: "Restore it",
+        act: () => {
+          takeFarm(backup.game);
+          say("The farm is restored.");
+        },
+      },
+    ],
+  );
+}
+
+/** The farm as a file or as text, out and in: to keep it safe, or to carry it to another phone or to the home screen. */
+function openBackup(): void {
+  const note = h("p", "note", "");
+  const tell = (text: string): void => {
+    note.textContent = text;
+  };
+  const text = (): string => packBackup(g, new Date().toISOString());
+  const box = h("textarea", "paste");
+  box.rows = 3;
+  box.placeholder = "Or paste the text of a backup here";
+  box.spellcheck = false;
+  box.autocapitalize = "off";
+  box.setAttribute("autocorrect", "off");
+  box.setAttribute("aria-label", "The text of a backup");
+  const read = (raw: string): void => {
+    const backup = readBackup(raw);
+    if (backup) askRestore(backup);
+    else tell(raw.trim() ? "That is not a Mossbank Farm backup, or part of it is missing." : "There is nothing to restore yet: paste a backup into the box first.");
+  };
+
+  const saveFile = async (): Promise<void> => {
+    const file = new File([text()], `mossbank-farm-${dateText(g.day).toLowerCase().replace(" ", "-")}-year-${yearOf(g.day)}.txt`, { type: "text/plain" });
+    // a phone hands the file to its share sheet, where Save to Files is; elsewhere it is downloaded
+    if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Mossbank Farm backup" });
+        tell("Shared. Save to Files keeps it on the phone.");
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    tell(`Saved as ${file.name}, where your downloads go.`);
+  };
+  const copy = async (): Promise<void> => {
+    const packed = text();
+    try {
+      await navigator.clipboard.writeText(packed);
+      tell("Copied. Paste it into a note or a message to yourself to keep it.");
+    } catch {
+      // no clipboard to write to: put it where it can be copied by hand
+      box.value = packed;
+      box.focus();
+      box.select();
+      tell("The backup is in the box. Copy all of it.");
+    }
+  };
+  const paste = async (): Promise<void> => {
+    try {
+      box.value = await navigator.clipboard.readText();
+      read(box.value);
+    } catch {
+      box.focus();
+      tell("Tap in the box, hold, and choose Paste.");
+    }
+  };
+  const picker = h("input");
+  picker.type = "file";
+  picker.accept = ".txt,.json,text/plain,application/json";
+  picker.hidden = true;
+  picker.addEventListener("change", () => {
+    const file = picker.files?.[0];
+    picker.value = "";
+    if (!file) return;
+    if (file.size > 2_000_000) return tell("That file is far too big to be a backup.");
+    file.text().then(read, () => tell("That file could not be read."));
+  });
+
+  const out = h("div", "sizes");
+  out.append(
+    button("Save a file", () => void saveFile()),
+    button("Copy as text", () => void copy()),
+  );
+  const back = h("div", "sizes");
+  back.append(
+    button("Choose a file", () => picker.click()),
+    button("Paste", () => void paste()),
+    button("Restore", () => read(box.value)),
+  );
+  openSheet(
+    "Backup",
+    [
+      h("p", "", "A backup is your whole farm as a file or as text. Keep one somewhere safe, or use it to carry the farm to another phone, or to the farm on your home screen."),
+      h("p", "sub", `Back up this farm: ${farmText(g)}`),
+      out,
+      h("p", "sub", "Restore a farm from a backup"),
+      back,
+      box,
+      picker,
+      note,
+    ],
+    [{ label: "Close", primary: true }],
   );
 }
 
@@ -932,15 +1078,7 @@ function welcome(): void {
 }
 
 function startOver(): void {
-  g = newGame(Date.now());
-  held = "";
-  land = landArt(seasonOf(g.day));
-  floats.length = 0;
-  weatherSound();
-  settle();
-  changed();
-  save();
-  restTune(0.5);
+  takeFarm(newGame(Date.now()));
   welcome();
 }
 
@@ -1825,6 +1963,9 @@ function frame(now: number): void {
 }
 
 lockPage();
+keepOffline("../");
+// ask the browser not to clear the farm away when it is short of room
+void navigator.storage?.persist?.().catch(() => undefined);
 new ResizeObserver(resize).observe(stageEl);
 resize();
 el("coin").append(iconCopy("coin"));

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  BACKUP_MARK,
   BIG_CAN_SIZE,
   BREEDS,
   CAN_SIZE,
@@ -50,8 +51,10 @@ import {
   milk,
   newGame,
   npcSpot,
+  packBackup,
   perform,
   pet,
+  readBackup,
   recipesFor,
   restore,
   seasonOf,
@@ -866,4 +869,41 @@ test("fish and meals are saved, and a farm saved before there were any has none"
   assert.deepEqual(restore(old), newGame(4));
   const odd = restore({ ...JSON.parse(JSON.stringify(g)), stats: { ...g.stats, caught: { trout: 2, kraken: 5, perch: -1 } } });
   assert.deepEqual(odd?.stats.caught, { trout: 2 });
+});
+
+test("a backup is the whole farm as text, and comes back the same", () => {
+  const g = stockFarm();
+  buy(g, "hen", 1);
+  catchFish(g, "trout");
+  g.bag.egg = 2;
+  g.bag.milk = 1;
+  cook(g, "omelette");
+  sleep(g, false);
+  const text = packBackup(g, "2026-12-04T21:30:00.000Z");
+  assert.ok(text.startsWith(BACKUP_MARK));
+  assert.match(text.slice(BACKUP_MARK.length), /^[A-Za-z0-9+/=]+$/, "nothing in it that a notes app would change");
+  const back = readBackup(text);
+  assert.deepEqual(back?.game, g);
+  assert.equal(back?.saved, "2026-12-04T21:30:00.000Z");
+  // pasted from a message: broken into lines, with space round it
+  const broken = `\n  ${text.replace(/(.{60})/g, "$1\n")}  \n`;
+  assert.deepEqual(readBackup(broken)?.game, g);
+  // the saved game as the browser keeps it will do too
+  assert.deepEqual(readBackup(JSON.stringify(g)), { game: g, saved: null });
+});
+
+test("what is not a backup is refused, and what is in one is checked", () => {
+  const g = newGame(8);
+  assert.equal(readBackup(""), null);
+  assert.equal(readBackup("hello"), null);
+  assert.equal(readBackup(BACKUP_MARK), null);
+  assert.equal(readBackup(`${BACKUP_MARK}not base64 at all!`), null);
+  assert.equal(readBackup(BACKUP_MARK + btoa("{}")), null);
+  assert.equal(readBackup(BACKUP_MARK + btoa(JSON.stringify({ saved: "x", game: { v: 2 } }))), null);
+  assert.equal(readBackup(packBackup(g, "now").slice(0, -30)), null, "a backup cut short");
+  // a backup that was meddled with is put right the way a saved game is
+  const rich = readBackup(BACKUP_MARK + btoa(JSON.stringify({ saved: 7, game: { ...g, energy: 5000, bag: { radish: 3, crown: 1 } } })));
+  assert.equal(rich?.game.energy, MAX_ENERGY);
+  assert.deepEqual(rich?.game.bag, { radish: 3 });
+  assert.equal(rich?.saved, null);
 });

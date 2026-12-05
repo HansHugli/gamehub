@@ -1674,3 +1674,41 @@ export function restore(value: unknown): Game | null {
   }
   return g;
 }
+
+// ---------------------------------------------------------------- backups
+
+/** What a backup's text begins with. The rest is the saved game in base64, which no notes app or message will "correct". */
+export const BACKUP_MARK = "MOSSBANK1:";
+
+/** A farm as a piece of text, to keep somewhere safe or carry to another phone. `saved` is when, as an ISO date. */
+export function packBackup(g: Game, saved: string): string {
+  const bytes = new TextEncoder().encode(JSON.stringify({ saved, game: g }));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return BACKUP_MARK + btoa(binary);
+}
+
+export interface Backup {
+  game: Game;
+  /** When it was made, or null when it does not say. */
+  saved: string | null;
+}
+
+/** Reads a backup back. Null for anything that is not one; what is in it is checked as any saved game is. */
+export function readBackup(text: string): Backup | null {
+  const packed = text.replace(/\s+/g, "");
+  try {
+    if (packed.startsWith(BACKUP_MARK)) {
+      const binary = atob(packed.slice(BACKUP_MARK.length));
+      const value: unknown = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0))));
+      if (!isRecord(value)) return null;
+      const game = restore(value.game);
+      return game ? { game, saved: typeof value.saved === "string" ? value.saved.slice(0, 40) : null } : null;
+    }
+    // a bare saved game, as the browser keeps it
+    const game = restore(JSON.parse(text));
+    return game ? { game, saved: null } : null;
+  } catch {
+    return null;
+  }
+}

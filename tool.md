@@ -21,7 +21,8 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Cube Paint**: a 3D puzzle drawn with three.js; roll a cube over tiles so its faces stamp the colours each tile asks for; twenty levels, then made-up levels, each with a par, undo and a hint.
 - **Sudoku**: squares that hold an even number are tinted, so few numbers are given; small (6 by 6), gentle and tricky puzzles; notes, undo and a hint with its reason.
 - **Glimmer**: swap pieces to line up three or more across, down or diagonally; flares, stars and prisms from bigger lines, with animated combos; levels add colours and caged pieces; the game ends when no move or shuffle is left; a clock that never ends the game; a list of the best ten games with score, level, time and day.
-- **Mossbank Farm**: a farming game on one map, seen from above and drawn as pixel art in code; tap to walk, dig, plant, water and pick; twelve crops over four seasons of fourteen days; trees, rocks and weeds to clear for wood, stone and fibre; a shipping bin, a village shop, a workbench that makes sprinklers; energy, food, sleep, rain and snow; three villagers with their own hours, who warm to talk and presents; a hen house and a byre to mend, hens that lay eggs and cows that give milk, fed on hay and fonder for a fuss; a rod, and nine kinds of fish in the pond that bite by season, weather and hour, caught by a tap as the float goes under; a kitchen in the farmhouse with twelve dishes; sixteen goals in a journal; sounds made in code for every action, with rain to hear, and a switch in the menu to turn them off; a tune for each season, played in code, with its own switch.
+- **Mossbank Farm**: a farming game on one map, seen from above and drawn as pixel art in code; tap to walk, dig, plant, water and pick; twelve crops over four seasons of fourteen days; trees, rocks and weeds to clear for wood, stone and fibre; a shipping bin, a village shop, a workbench that makes sprinklers; energy, food, sleep, rain and snow; three villagers with their own hours, who warm to talk and presents; a hen house and a byre to mend, hens that lay eggs and cows that give milk, fed on hay and fonder for a fuss; a rod, and nine kinds of fish in the pond that bite by season, weather and hour, caught by a tap as the float goes under; a kitchen in the farmhouse with twelve dishes; sixteen goals in a journal; sounds made in code for every action, with rain to hear, and a switch in the menu to turn them off; a tune for each season, played in code, with its own switch; a backup of the whole farm as a file or as text, to keep safe or to carry to another phone.
+- **Home screen and offline**: the hub and Mossbank Farm can be added to a phone's home screen, with their own icons, and open full screen from there; a service worker keeps every page and file in the browser, so the games open with no network, and a new build replaces them on the next visit.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
 
 ## How to run it
@@ -38,14 +39,16 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 ## Where its data lives
 
 - Each player's games are saved in that browser's local storage, under keys that start with `gamehub.`. Nothing is kept on a server.
-- Clearing site data, or a private window, loses saved games and scores; the games still play without saving.
-- In git: the pages, the code under `src/`, the word list, the tests and the publish workflow. Not in git: `dist/` and `node_modules/`.
+- Clearing site data, or a private window, loses saved games and scores; the games still play without saving. Mossbank Farm asks the browser to keep its data, which a browser may refuse.
+- A Mossbank Farm backup is a file or text the player keeps wherever they choose: the saved farm, encoded, behind the mark `MOSSBANK1:`. It goes nowhere unless the player sends it.
+- The site's own pages and files are also kept in the browser's cache storage by the service worker, under a name that starts with `gamehub-`.
+- In git: the pages, the code under `src/`, the word list, the tests, the manifests and icons under `public/`, the service worker's template in `scripts/`, and the publish workflow. Not in git: `dist/` and `node_modules/`.
 
 ## Limits and privacy
 
-- The pages make no network requests of their own: no accounts, no tracking, no ads, no fonts or scripts from other sites.
-- Saved games stay on one device and one browser; there is no sync.
+- The pages ask the network for nothing but this site's own files: no accounts, no tracking, no ads, no fonts or scripts from other sites.
+- Saved games stay on one device and one browser; there is no sync. An iPhone keeps a home screen app's saved games apart from Safari's. Only Mossbank Farm has a backup to move a game with.
 - Built for Safari on a phone; which other browsers have been tried is not checked.
 - The tests cover the rules of each game, not the screens; the screens are checked by hand.
-- Mossbank Farm has one pond to fish and no fish that fight on the line, and its only buildings to add are the two sheds; animals are not sold on, do not breed and do not grow old. Its screens were checked in Edge at a phone's size, not yet on an iPhone. Its sounds and its music were measured, not heard: each was rendered and its loudness checked, and the tunes' notes were checked against their chords. A phone set to silent plays none of them.
+- Mossbank Farm has one pond to fish and no fish that fight on the line, and its only buildings to add are the two sheds; animals are not sold on, do not breed and do not grow old. Its screens were checked in Edge at a phone's size, not yet on an iPhone. Its sounds and its music were measured, not heard: each was rendered and its loudness checked, and the tunes' notes were checked against their chords. A phone set to silent plays none of them. Its backup, the service worker and loading with no network were checked in Edge, not on an iPhone: adding to the home screen there, and saving a backup through the phone's share sheet, have not been tried.
 - The repo and the site are public.
