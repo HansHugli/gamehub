@@ -6,10 +6,12 @@
 // cost energy; food and sleep give it back. Sleeping ends the day: what is in the shipping
 // bin is paid for, watered crops grow a day, and the weather for the new day is drawn. A year
 // has four seasons of fourteen days, and each crop grows only in its seasons. Three villagers
-// keep their own hours and warm to the farmer through talk and gifts.
+// keep their own hours and warm to the farmer through talk and gifts. South of the meadow a
+// lane goes on to an old quarry, for stone and ore; the village carpenter builds the farmhouse
+// bigger for coins and what the land gives; and a dog or a cat comes to live at the door.
 
 export const W = 48;
-export const H = 36;
+export const H = 46;
 export const SEASON_DAYS = 14;
 export const YEAR_DAYS = SEASON_DAYS * 4;
 export const SEASONS = ["Spring", "Summer", "Fall", "Winter"] as const;
@@ -19,6 +21,8 @@ export const LATE = 26 * 60;
 export const SHOP_OPENS = 9 * 60;
 export const SHOP_CLOSES = 18 * 60;
 export const MAX_ENERGY = 100;
+/** What a night in the upstairs bedroom gives. */
+export const BIG_ENERGY = 150;
 export const CAN_SIZE = 20;
 export const BIG_CAN_SIZE = 40;
 /** Nights a sapling takes to become a tree. */
@@ -35,6 +39,8 @@ export const WATER = 2;
 export const WOODS = 3;
 /** Under a building, the bin, the bench or the well. */
 export const BUILT = 4;
+/** The floor of the old quarry: bare rock to walk on, where nothing grows. */
+export const STONE = 5;
 
 export type PlaceId = "house" | "bin" | "bench" | "shop" | "well" | "cottage1" | "cottage2" | "coop" | "barn";
 
@@ -100,6 +106,8 @@ function buildWorld(): World {
       if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) ground[c] = WOODS;
       // the trees between farm and village, with a gap where the road goes through
       else if ((x === 28 || x === 29) && (y < 7 || y > 9)) ground[c] = WOODS;
+      // woods south of the farm and the meadow, and the old quarry dug out of them
+      else if (y >= 34) ground[c] = ((x - 37.5) / 8.4) ** 2 + ((y - 39.5) / 4.4) ** 2 <= 1 ? STONE : WOODS;
       // the farm pond
       else if (((x - 8.5) / 4.5) ** 2 + ((y - 30) / 2.6) ** 2 <= 1) ground[c] = WATER;
     }
@@ -111,6 +119,7 @@ function buildWorld(): World {
   pave(6, 8, 44, 8); // the road
   pave(33, 7, 42, 12); // the village square
   pave(37, 13, 38, 20); // the lane to the meadow
+  pave(37, 21, 38, 35); // and on through it to the quarry
   pave(32, 19, 43, 19); // past the cottage doors
   PLACES.forEach((p, index) => {
     for (let y = p.y; y < p.y + p.h; y++) {
@@ -136,6 +145,9 @@ export const WORLD: World = buildWorld();
 const FARM_CELLS: readonly number[] = Array.from(WORLD.farm.keys()).filter((c) => WORLD.farm[c] === 1);
 const WILD_CELLS: readonly number[] = Array.from(WORLD.wild.keys()).filter((c) => WORLD.wild[c] === 1);
 export const YARD_CELLS: readonly number[] = Array.from(WORLD.yard.keys()).filter((c) => WORLD.yard[c] === 1);
+export const QUARRY_CELLS: readonly number[] = Array.from(WORLD.ground.keys()).filter((c) => WORLD.ground[c] === STONE);
+/** Where a rock may come to lie in the quarry: anywhere but just inside the way in. */
+const QUARRY_SPOTS: readonly number[] = QUARRY_CELLS.filter((c) => !((xOf(c) === 37 || xOf(c) === 38) && yOf(c) <= 37));
 
 export function placeAt(x: number, y: number): Place | null {
   if (!inside(x, y)) return null;
@@ -209,6 +221,9 @@ const OTHER_ITEMS: readonly Item[] = [
   { id: "stone", name: "Stone", kind: "material", sell: 4, energy: 0 },
   { id: "fibre", name: "Fibre", kind: "material", sell: 2, energy: 0 },
   { id: "hay", name: "Hay", kind: "material", sell: 3, energy: 0 },
+  { id: "copper", name: "Copper ore", kind: "material", sell: 30, energy: 0 },
+  { id: "iron", name: "Iron ore", kind: "material", sell: 50, energy: 0 },
+  { id: "quartz", name: "Quartz", kind: "material", sell: 160, energy: 0 },
   { id: "egg", name: "Egg", kind: "produce", sell: 30, energy: 10 },
   { id: "milk", name: "Milk", kind: "produce", sell: 90, energy: 20 },
   { id: "sprinkler", name: "Sprinkler", kind: "gear", sell: 60, energy: 0 },
@@ -262,6 +277,8 @@ export interface Dish {
   anyFish?: number;
   energy: number;
   sell: number;
+  /** It wants the range of the bigger kitchen. */
+  range?: boolean;
 }
 
 export const DISHES: readonly Dish[] = [
@@ -277,6 +294,14 @@ export const DISHES: readonly Dish[] = [
   { id: "pumpkin_pie", name: "Pumpkin pie", needs: { pumpkin: 1, egg: 1, milk: 1 }, energy: 80, sell: 480 },
   { id: "leek_soup", name: "Leek soup", needs: { leek: 2, milk: 1 }, energy: 55, sell: 270 },
   { id: "rosehip_tea", name: "Rosehip tea", needs: { rosehip: 2 }, energy: 30, sell: 85 },
+  { id: "blackberry_fool", name: "Blackberry fool", needs: { blackberry: 2, milk: 1 }, energy: 55, sell: 185, range: true },
+  { id: "mushroom_omelette", name: "Mushroom omelette", needs: { mushroom: 1, egg: 2, milk: 1 }, energy: 70, sell: 245, range: true },
+  { id: "stuffed_pepper", name: "Stuffed peppers", needs: { pepper: 2, tomato: 1, egg: 1 }, energy: 65, sell: 250, range: true },
+  { id: "melon_ice", name: "Melon ice", needs: { melon: 1, milk: 1 }, energy: 70, sell: 420, range: true },
+  { id: "beet_soup", name: "Beet soup", needs: { beet: 2, wild_onion: 1 }, energy: 60, sell: 250, range: true },
+  { id: "kale_pie", name: "Kale pie", needs: { kale: 2, egg: 1, milk: 1 }, energy: 85, sell: 420, range: true },
+  { id: "fish_pie", name: "Fisherman's pie", needs: { potato: 2, milk: 1 }, anyFish: 2, energy: 100, sell: 340, range: true },
+  { id: "harvest_supper", name: "Harvest supper", needs: { corn: 1, pumpkin: 1, egg: 1, milk: 1 }, anyFish: 1, energy: 150, sell: 620, range: true },
 ];
 
 const CROPS = new Map<string, Crop>(CROP_LIST.map((crop) => [crop.id, crop]));
@@ -344,7 +369,11 @@ export interface Tree {
 export interface Rock {
   k: "rock";
   hp: number;
+  /** What a rock of the quarry holds besides stone: "copper", "iron" or "quartz". */
+  ore?: string;
 }
+/** What the quarry's rocks may hold. */
+export const ORES: readonly string[] = ["copper", "iron", "quartz"];
 export interface Weed {
   k: "weed";
 }
@@ -385,6 +414,8 @@ export interface Stats {
   harvested: number;
   chopped: number;
   mined: number;
+  /** Rocks broken in the quarry; they are counted in mined as well. */
+  quarried: number;
   gathered: number;
   sprinklers: number;
   gifts: number;
@@ -447,6 +478,37 @@ export const MAX_EGGS = 8;
 export const ANIMALS_OUT = 7 * 60;
 export const ANIMALS_IN = 18 * 60;
 
+export type PetKind = "dog" | "cat";
+
+/** The dog or the cat that lives at the farmhouse door. */
+export interface Pet {
+  kind: PetKind;
+  name: string;
+  /** How fond it is of the farmer, 0 to 100. */
+  love: number;
+  petted: boolean;
+}
+/** The names there are to choose from. */
+export const PET_NAMES: Readonly<Record<PetKind, readonly string[]>> = {
+  dog: ["Moss", "Bracken", "Scout", "Pickle"],
+  cat: ["Sorrel", "Smudge", "Tansy", "Pickle"],
+};
+/** From the morning of this day a puppy and a kitten are offered, until one is taken. */
+export const PET_DAY = 2;
+
+/** A part the village carpenter adds to the farmhouse. */
+export interface Plan {
+  /** The house it makes: 1 has the kitchen, 2 the upstairs as well. */
+  level: number;
+  name: string;
+  coins: number;
+  needs: Readonly<Record<string, number>>;
+}
+export const HOUSE_PLANS: readonly Plan[] = [
+  { level: 1, name: "Kitchen", coins: 1500, needs: { wood: 60, stone: 40, copper: 6 } },
+  { level: 2, name: "Upstairs", coins: 4000, needs: { wood: 120, stone: 80, iron: 8 } },
+];
+
 export interface Game {
   v: 1;
   rng: number;
@@ -471,6 +533,11 @@ export interface Game {
   goals: string[];
   animals: Animal[];
   sheds: Record<AnimalKind, Shed>;
+  /** How much has been added to the farmhouse: 0 as it was found, 1 with the kitchen, 2 with the upstairs too. */
+  house: number;
+  /** The next part is paid for, and will be built in the night. */
+  building: boolean;
+  pet: Pet | null;
 }
 
 function rnd(g: Game): number {
@@ -479,6 +546,22 @@ function rnd(g: Game): number {
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+/**
+ * Rolls for what was added to the game later (the quarry, the pet), made to one side: the main
+ * run of luck is left where it was, so the days of a farm fall as they would have without them.
+ */
+function aside<T>(g: Game, roll: () => T): T {
+  const kept = g.rng;
+  g.rng = (g.rng ^ 0x9e3779b9) >>> 0;
+  const out = roll();
+  g.rng = kept;
+  return out;
+}
+
+/** The most energy there is to have: more once there is a proper bedroom to sleep in. */
+export function maxEnergy(g: Game): number {
+  return g.house >= 2 ? BIG_ENERGY : MAX_ENERGY;
 }
 
 export function seasonOf(day: number): number {
@@ -533,10 +616,13 @@ export function newGame(seed: number): Game {
     bin: {},
     tiles: {},
     friends: {},
-    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, gathered: 0, sprinklers: 0, gifts: 0, eggs: 0, milked: 0, fish: 0, cooked: 0, caught: {}, earned: 0, shipped: {} },
+    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, quarried: 0, gathered: 0, sprinklers: 0, gifts: 0, eggs: 0, milked: 0, fish: 0, cooked: 0, caught: {}, earned: 0, shipped: {} },
     goals: [],
     animals: [],
     sheds: { hen: { built: false, hay: 0 }, cow: { built: false, hay: 0 } },
+    house: 0,
+    building: false,
+    pet: null,
   };
   for (const npc of NPCS) g.friends[npc.id] = { points: 0, talked: false, gifted: false, rewards: 0 };
   // The farm has gone wild, but for a patch by the house that was kept clear
@@ -557,7 +643,23 @@ export function newGame(seed: number): Game {
     else if (r < 0.31) g.tiles[c] = { k: "weed" };
   }
   for (let n = 0; n < 4; n++) sprout(g, WILD_CELLS, 0);
+  aside(g, () => stockQuarry(g));
   return g;
+}
+
+const MAX_QUARRY = 22;
+
+/** A rock comes loose from the quarry's face: plain stone as often as not, or one with ore in it, or now and then quartz. */
+function quarryRock(g: Game): boolean {
+  const c = freeCell(g, QUARRY_SPOTS);
+  if (c < 0) return false;
+  const r = rnd(g);
+  g.tiles[c] = r < 0.05 ? { k: "rock", hp: 5, ore: "quartz" } : r < 0.25 ? { k: "rock", hp: 4, ore: "iron" } : r < 0.5 ? { k: "rock", hp: 3, ore: "copper" } : { k: "rock", hp: ROCK_HP };
+  return true;
+}
+/** The quarry as it is found: years of fallen rock. */
+function stockQuarry(g: Game): void {
+  for (let n = 0; n < 18; n++) quarryRock(g);
 }
 
 /** A random bare cell of a zone, or -1 when a few tries find none. */
@@ -586,12 +688,12 @@ const DIRS: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
-/** Grass and paths can be walked, and so can soil, crops, weeds and wild things. */
+/** Grass, paths and the quarry floor can be walked, and so can soil, crops, weeds and wild things. */
 export function walkable(g: Game, x: number, y: number): boolean {
   if (!inside(x, y)) return false;
   const c = cellOf(x, y);
   const ground = WORLD.ground[c];
-  if (ground !== GRASS && ground !== PATH) return false;
+  if (ground !== GRASS && ground !== PATH && ground !== STONE) return false;
   const thing = g.tiles[c];
   return !thing || (thing.k !== "tree" && thing.k !== "rock" && thing.k !== "sprinkler");
 }
@@ -704,7 +806,7 @@ export function intentAt(g: Game, held: Held, x: number, y: number): Intent {
     if (WORLD.farm[c] === 1 && isGear(held)) return "place";
     return "walk";
   }
-  return ground === PATH ? "walk" : "none";
+  return ground === PATH || ground === STONE ? "walk" : "none";
 }
 
 /** The cells the farmer may stand on to do something at a tile. */
@@ -806,6 +908,10 @@ function fishCarried(g: Game): string[] {
 export function fishCount(g: Game): number {
   return FISH_LIST.reduce((sum, fish) => sum + has(g.bag, fish.id), 0);
 }
+/** What the kitchen can make: more of it once it has been built bigger. */
+export function dishesFor(g: Game): Dish[] {
+  return DISHES.filter((dish) => !dish.range || g.house >= 1);
+}
 export function canCook(g: Game, dish: Dish): boolean {
   return Object.entries(dish.needs).every(([id, n]) => has(g.bag, id) >= n) && fishCount(g) >= (dish.anyFish ?? 0);
 }
@@ -813,6 +919,7 @@ export function canCook(g: Game, dish: Dish): boolean {
 export function cook(g: Game, id: string): Result {
   const dish = DISHES.find((d) => d.id === id);
   if (!dish) return fail("No such dish.");
+  if (!dishesFor(g).includes(dish)) return fail("That wants a bigger kitchen.");
   if (!canCook(g, dish)) return fail("You do not have what it takes.");
   for (const [need, n] of Object.entries(dish.needs)) add(g.bag, need, -n);
   for (const fish of fishCarried(g).slice(0, dish.anyFish ?? 0)) add(g.bag, fish, -1);
@@ -891,9 +998,17 @@ export function perform(g: Game, intent: Intent, held: Held, x: number, y: numbe
     case "mine":
       if (thing?.k !== "rock") return fail("");
       if (--thing.hp <= 0) {
-        take("stone", 1 + Math.floor(rnd(g) * 3));
+        // the quarry's rock is bigger than a field stone, and some of it holds ore
+        const deep = WORLD.ground[c] === STONE;
+        if (!thing.ore) take("stone", (deep ? 2 : 1) + Math.floor(rnd(g) * 3));
+        else if (thing.ore === "quartz") take("quartz", 1);
+        else {
+          take(thing.ore, 1 + Math.floor(rnd(g) * 2));
+          take("stone", 1);
+        }
         delete g.tiles[c];
         g.stats.mined++;
+        if (deep) g.stats.quarried++;
       }
       break;
     case "cut":
@@ -925,9 +1040,9 @@ export function perform(g: Game, intent: Intent, held: Held, x: number, y: numbe
 export function eat(g: Game, id: string): Result {
   const item = ITEMS.get(id);
   if (!item || item.energy <= 0 || has(g.bag, id) < 1) return fail("That is not food.");
-  if (g.energy >= MAX_ENERGY) return fail("You are not hungry.");
+  if (g.energy >= maxEnergy(g)) return fail("You are not hungry.");
   add(g.bag, id, -1);
-  g.energy = Math.min(MAX_ENERGY, g.energy + item.energy);
+  g.energy = Math.min(maxEnergy(g), g.energy + item.energy);
   return { ok: true };
 }
 
@@ -1123,6 +1238,71 @@ function animalsNight(g: Game): { eggs: number; hungry: number } {
   return { eggs, hungry };
 }
 
+// ---------------------------------------------------------------- the dog or the cat
+//
+// One morning early on, a puppy and a kitten are brought to the door, and one of them stays.
+// It asks for nothing. A fuss a day makes it fonder, and a fond one sometimes has something
+// for the farmer in the morning: a dog what it dug up, a cat what it caught.
+
+export function petDue(g: Game): boolean {
+  return g.pet === null && g.day >= PET_DAY;
+}
+export function adoptPet(g: Game, kind: PetKind, name: string): Result {
+  if (g.pet) return fail(`${g.pet.name} would not hear of it.`);
+  if (!PET_NAMES[kind].includes(name)) return fail("That is not one of the names.");
+  g.pet = { kind, name, love: 20, petted: false };
+  return { ok: true };
+}
+export function petHearts(pet: Pet): number {
+  return Math.floor(pet.love / 20);
+}
+/** One fuss a day counts. */
+export function strokePet(g: Game): Result {
+  const pet = g.pet;
+  if (!pet) return fail("");
+  if (pet.petted) return fail(`${pet.name} has had a fuss made of them today.`);
+  pet.petted = true;
+  pet.love = Math.min(MAX_LOVE, pet.love + 6);
+  return { ok: true };
+}
+/** The pet's night. What it brings in the morning, if anything, is already in the bag. */
+function petNight(g: Game, season: number): [string, number] | null {
+  const pet = g.pet;
+  if (!pet) return null;
+  pet.petted = false;
+  if (rnd(g) >= 0.08 + pet.love / 250) return null;
+  const r = rnd(g);
+  const wild = FORAGE[season] ?? [];
+  const found: [string, number] = pet.kind === "cat" ? [r < 0.7 ? "minnow" : "perch", 1] : r < 0.6 ? [wild[Math.floor(rnd(g) * wild.length)] ?? "wood", 1] : r < 0.85 ? ["wood", 2] : ["stone", 2];
+  add(g.bag, found[0], found[1]);
+  return found;
+}
+
+// ---------------------------------------------------------------- the farmhouse
+//
+// Tobin, the village carpenter, builds on to the farmhouse: first a kitchen with a range, which
+// cooks more dishes, then an upstairs with a proper bedroom, where a night's sleep gives more
+// energy. Each is paid for in coins and in what the land and the quarry give, and is built
+// in the night after it is asked for.
+
+/** What would be built next, or null when the house has all there is. */
+export function nextPlan(g: Game): Plan | null {
+  return HOUSE_PLANS[g.house] ?? null;
+}
+export function canBuild(g: Game, plan: Plan): boolean {
+  return g.coins >= plan.coins && Object.entries(plan.needs).every(([id, n]) => has(g.bag, id) >= n);
+}
+export function orderHouse(g: Game): Result {
+  const plan = nextPlan(g);
+  if (!plan) return fail("There is nothing more to build.");
+  if (g.building) return fail("Tobin is already at work on it.");
+  if (!canBuild(g, plan)) return fail("You do not have what it takes.");
+  g.coins -= plan.coins;
+  for (const [id, n] of Object.entries(plan.needs)) add(g.bag, id, -n);
+  g.building = true;
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- the night
 
 const RAIN_CHANCE: readonly number[] = [0.25, 0.15, 0.3, 0.12];
@@ -1143,6 +1323,10 @@ export interface Morning {
   eggs: number;
   /** Animals that had no hay. */
   hungry: number;
+  /** The house as it stands this morning, when something was added to it in the night; 0 when nothing was. */
+  built: number;
+  /** What the dog or the cat brought, already in the bag. */
+  found: [string, number] | null;
 }
 
 /** Ends the day, in bed or not, and begins the next. */
@@ -1194,17 +1378,24 @@ export function sleep(g: Game, passedOut: boolean): Morning {
     if (thing.k === "soil" && !thing.crop && !thing.wet && rnd(g) < 0.1) delete g.tiles[Number(key)];
   }
 
-  g.energy = passedOut ? MAX_ENERGY / 2 : MAX_ENERGY;
+  let built = 0;
+  if (g.building) {
+    g.building = false;
+    g.house = Math.min(HOUSE_PLANS.length, g.house + 1);
+    built = g.house;
+  }
+  g.energy = passedOut ? maxEnergy(g) / 2 : maxEnergy(g);
   g.minutes = WAKE;
   g.px = HOME[0];
   g.py = HOME[1];
   const { eggs, hungry } = animalsNight(g);
   nature(g, season);
+  const found = aside(g, () => petNight(g, season));
   for (const friend of Object.values(g.friends)) {
     friend.talked = false;
     friend.gifted = false;
   }
-  return { day: g.day, weather: g.weather, earned, sold: shipped, grew, withered, newSeason: season !== before, passedOut, eggs, hungry };
+  return { day: g.day, weather: g.weather, earned, sold: shipped, grew, withered, newSeason: season !== before, passedOut, eggs, hungry, built, found };
 }
 
 const MAX_FORAGE = 8;
@@ -1233,6 +1424,11 @@ function nature(g: Game, season: number): void {
   }
   for (let n = 2 + Math.floor(rnd(g) * 2); n > 0 && forage < MAX_FORAGE; n--) if (sprout(g, WILD_CELLS, season)) forage++;
   if (forage < MAX_FORAGE && rnd(g) < 0.3) sprout(g, FARM_CELLS, season);
+  // more rock comes down in the quarry
+  aside(g, () => {
+    let rocks = QUARRY_CELLS.filter((c) => g.tiles[c]).length;
+    for (let n = 2 + Math.floor(rnd(g) * 3); n > 0 && rocks < MAX_QUARRY; n--) if (quarryRock(g)) rocks++;
+  });
 }
 
 // ---------------------------------------------------------------- the villagers
@@ -1276,8 +1472,8 @@ export const NPCS: readonly Npc[] = [
       [15 * 60, 40, 11],
     ],
     until: 19 * 60,
-    loves: ["pumpkin", "potato", "hazelnut", "fish_stew"],
-    likes: ["wood", "corn", "mushroom", "leek", "beet", "egg", "trout", "pike", "grilled_fish", "mash"],
+    loves: ["pumpkin", "potato", "hazelnut", "fish_stew", "fish_pie"],
+    likes: ["wood", "corn", "mushroom", "leek", "beet", "egg", "trout", "pike", "grilled_fish", "mash", "copper", "iron", "mushroom_omelette"],
     dislikes: ["bluebell", "chamomile", "fibre"],
     rewards: [
       ["wood", 15],
@@ -1291,9 +1487,11 @@ export const NPCS: readonly Npc[] = [
         "So you're the one who took on Mossbank. That land has been asleep a long while.",
         "Mind the rocks in that field. They breed when you're not looking.",
         "I built half the roofs in this village. The other half leak.",
+        "There's an old quarry down the lane, south of the meadow. Good stone in it, and ore if you look.",
       ],
       [
         "Good to see smoke from the farmhouse chimney again.",
+        "That farmhouse of yours could take a proper kitchen. Bring the makings to your door and I'll build it.",
         "If you've wood to spare, I always have a use for it.",
         "My knees say rain within the week. They're right about half the time.",
       ],
@@ -1329,9 +1527,9 @@ export const NPCS: readonly Npc[] = [
       [16 * 60, 31, 8],
     ],
     until: 20 * 60,
-    loves: ["strawberry", "bluebell", "chamomile", "kale", "strawberry_cream", "rosehip_tea"],
-    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion", "milk", "tomato_soup", "leek_soup", "tench"],
-    dislikes: ["stone", "wood", "pinecone", "eel", "catfish"],
+    loves: ["strawberry", "bluebell", "chamomile", "kale", "strawberry_cream", "rosehip_tea", "blackberry_fool"],
+    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion", "milk", "tomato_soup", "leek_soup", "tench", "quartz", "kale_pie", "melon_ice"],
+    dislikes: ["stone", "wood", "pinecone", "eel", "catfish", "copper", "iron"],
     rewards: [
       ["@seeds", 4],
       ["@seeds", 6],
@@ -1344,6 +1542,7 @@ export const NPCS: readonly Npc[] = [
         "Oh, hello. You're the new farmer. I'm Ilse; I look after the meadow, more or less.",
         "The meadow south of here is free to all. Pick what you find.",
         "Different things come up down there each season.",
+        "The lane through the meadow goes on to the old quarry. Nobody has worked it in years.",
       ],
       [
         "I dried some chamomile this week. The whole cottage smells of it.",
@@ -1382,9 +1581,9 @@ export const NPCS: readonly Npc[] = [
       [17 * 60, 39, 12],
     ],
     until: 19 * 60 + 30,
-    loves: ["melon", "blackberry", "corn", "milk", "pumpkin_pie"],
-    likes: ["strawberry", "radish", "pinecone", "hazelnut", "pumpkin", "fried_egg", "minnow", "chowder"],
-    dislikes: ["leek", "kale", "wild_onion", "mushroom", "leek_soup", "eel"],
+    loves: ["melon", "blackberry", "corn", "milk", "pumpkin_pie", "quartz", "melon_ice"],
+    likes: ["strawberry", "radish", "pinecone", "hazelnut", "pumpkin", "fried_egg", "minnow", "chowder", "copper", "blackberry_fool"],
+    dislikes: ["leek", "kale", "wild_onion", "mushroom", "leek_soup", "eel", "kale_pie", "beet_soup", "mushroom_omelette"],
     rewards: [
       ["blackberry", 3],
       ["fibre", 12],
@@ -1402,6 +1601,7 @@ export const NPCS: readonly Npc[] = [
         "I counted the stones in the square. There's a lot.",
         "Can melons get as big as a dog? I think they can.",
         "I saw a frog by the well. It's gone now. It was huge.",
+        "There's shiny rocks in the quarry. Grandpa says I'm not to go. I went.",
       ],
       [
         "When I grow up I'm going to have a farm next to yours.",
@@ -1532,16 +1732,20 @@ export const GOALS: readonly Goal[] = [
   { id: "harvest", title: "First harvest", how: "Pick a ripe crop.", reward: 50, done: (g) => g.stats.harvested >= 1 },
   { id: "ship", title: "To market", how: "Sell ten crops, by the bin or at the shop.", reward: 100, done: (g) => cropsShipped(g) >= 10 },
   { id: "clear", title: "Clear the land", how: "Fell five trees and break five rocks.", reward: 80, done: (g) => g.stats.chopped >= 5 && g.stats.mined >= 5 },
+  { id: "quarry", title: "Down the quarry", how: "Follow the lane south through the meadow and break ten rocks in the old quarry.", reward: 150, done: (g) => g.stats.quarried >= 10 },
   { id: "friend", title: "Good neighbour", how: "Reach two hearts with a villager.", reward: 150, done: (g) => mostHearts(g) >= 2 },
   { id: "sprinkler", title: "It waters itself", how: "Make a sprinkler at the workbench and set it down.", reward: 100, done: (g) => g.stats.sprinklers >= 1 },
   { id: "eggs", title: "Fresh eggs", how: "Mend the hen house at the workbench, buy a hen at the shop and gather an egg.", reward: 120, done: (g) => g.stats.eggs >= 1 },
   { id: "milk", title: "Milk run", how: "Mend the byre, buy a cow and milk her.", reward: 250, done: (g) => g.stats.milked >= 1 },
   { id: "fish", title: "First catch", how: "Pick the rod and tap the pond. When the float goes right under, tap to pull.", reward: 60, done: (g) => g.stats.fish >= 1 },
   { id: "cook", title: "Home cooking", how: "Cook a meal in the farmhouse kitchen.", reward: 80, done: (g) => g.stats.cooked >= 1 },
+  { id: "pet", title: "Best of friends", how: "Reach four hearts with your dog or your cat. A fuss a day does it.", reward: 200, done: (g) => g.pet !== null && petHearts(g.pet) >= 4 },
   { id: "earn", title: "Nest egg", how: "Earn 2,500 coins in all.", reward: 250, done: (g) => g.stats.earned >= 2500 },
   { id: "kinds", title: "A bit of everything", how: "Sell eight different crops.", reward: 400, done: (g) => kindsShipped(g) >= 8 },
   { id: "angler", title: "Angler", how: "Catch six kinds of fish. They differ by season, weather and hour.", reward: 400, done: (g) => Object.keys(g.stats.caught).length >= 6 },
+  { id: "kitchen", title: "Room to cook", how: "Have Tobin build a kitchen on to the farmhouse. Ask at your door.", reward: 300, done: (g) => g.house >= 1 },
   { id: "village", title: "Part of the village", how: "Reach three hearts with all three villagers.", reward: 500, done: (g) => leastHearts(g) >= 3 },
+  { id: "upstairs", title: "A proper house", how: "Have the upstairs built, with a bedroom to sleep in.", reward: 600, done: (g) => g.house >= 2 },
   { id: "year", title: "A year at Mossbank", how: "See the first day of your second spring.", reward: 500, done: (g) => g.day >= YEAR_DAYS },
 ];
 
@@ -1575,7 +1779,9 @@ function thingFrom(value: unknown): Thing | null {
     case "tree":
       return isCount(value.hp) && isCount(value.age) ? { k: "tree", hp: value.hp, age: value.age } : null;
     case "rock":
-      return isCount(value.hp) ? { k: "rock", hp: value.hp } : null;
+      if (!isCount(value.hp)) return null;
+      if (value.ore === undefined) return { k: "rock", hp: value.hp };
+      return typeof value.ore === "string" && ORES.includes(value.ore) ? { k: "rock", hp: value.hp, ore: value.ore } : null;
     case "weed":
       return { k: "weed" };
     case "sprinkler":
@@ -1606,7 +1812,10 @@ export function restore(value: unknown): Game | null {
   for (const [key, raw] of Object.entries(value.tiles)) {
     const c = Number(key);
     const thing = thingFrom(raw);
-    if (!thing || !Number.isInteger(c) || c < 0 || c >= W * H || WORLD.ground[c] !== GRASS) return null;
+    if (!thing || !Number.isInteger(c) || c < 0 || c >= W * H) return null;
+    // the lane to the quarry was laid through the meadow later: what stood in its way is gone
+    if (WORLD.ground[c] === PATH) continue;
+    if (WORLD.ground[c] !== GRASS && WORLD.ground[c] !== STONE) return null;
     tiles[c] = thing;
   }
   const friends: Record<string, Friend> = {};
@@ -1630,6 +1839,13 @@ export function restore(value: unknown): Game | null {
     if (!sheds[raw.kind].built || animals.filter((animal) => animal.kind === raw.kind).length >= BREEDS[raw.kind].room) continue;
     animals.push({ id: animals.length + 1, kind: raw.kind, name: raw.name.slice(0, 20), love: Math.min(MAX_LOVE, n(raw.love)), fed: raw.fed === true, petted: raw.petted === true, ready: raw.kind === "cow" && raw.ready === true });
   }
+  // A farm saved before the farmhouse could be built on has the house as it was found, and no dog or cat yet
+  const house = Math.min(HOUSE_PLANS.length, Math.floor(n(value.house)));
+  const savedPet = value.pet;
+  const pet: Pet | null =
+    isRecord(savedPet) && (savedPet.kind === "dog" || savedPet.kind === "cat") && typeof savedPet.name === "string"
+      ? { kind: savedPet.kind, name: savedPet.name.slice(0, 20), love: Math.min(MAX_LOVE, n(savedPet.love)), petted: savedPet.petted === true }
+      : null;
   const g: Game = {
     v: 1,
     rng: rng >>> 0,
@@ -1637,7 +1853,7 @@ export function restore(value: unknown): Game | null {
     minutes: Math.max(WAKE, Math.min(LATE, minutes)),
     weather: value.weather === "rain" ? "rain" : "sun",
     coins: Math.floor(coins),
-    energy: Math.min(MAX_ENERGY, energy),
+    energy: Math.min(house >= 2 ? BIG_ENERGY : MAX_ENERGY, energy),
     water: Math.min(BIG_CAN_SIZE, water),
     canSize: canSize >= BIG_CAN_SIZE ? BIG_CAN_SIZE : CAN_SIZE,
     px,
@@ -1652,6 +1868,7 @@ export function restore(value: unknown): Game | null {
       harvested: n(stats.harvested),
       chopped: n(stats.chopped),
       mined: n(stats.mined),
+      quarried: n(stats.quarried),
       gathered: n(stats.gathered),
       sprinklers: n(stats.sprinklers),
       gifts: n(stats.gifts),
@@ -1666,7 +1883,12 @@ export function restore(value: unknown): Game | null {
     goals: Array.isArray(value.goals) ? value.goals.filter((id): id is string => typeof id === "string" && GOALS.some((goal) => goal.id === id)) : [],
     animals,
     sheds,
+    house,
+    building: value.building === true && house < HOUSE_PLANS.length,
+    pet,
   };
+  // A farm saved before the quarry was opened finds it as a new farm does: full of fallen rock
+  if (value.house === undefined && !QUARRY_CELLS.some((c) => g.tiles[c])) aside(g, () => stockQuarry(g));
   // A farmer saved inside something solid starts the day at the door instead
   if (!walkable(g, g.px, g.py)) {
     g.px = HOME[0];

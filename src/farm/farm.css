@@ -169,3 +169,75 @@
 }
 .paste::placeholder { color: var(--dim); font-family: inherit; }
 .farm .dialog .sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A night upstairs gives half as much energy again, and the bar is as much longer */
+.gauge.big { width: 114px; }
+
+/* A tablet: room for bigger things to press, and a sheet that is not a narrow strip */
+@media (min-width: 700px) and (min-height: 561px) {
+  .hud { font-size: 16px; gap: 16px; }
+  .gauge { width: 120px; height: 12px; border-radius: 6px; }
+  .gauge.big { width: 180px; }
+  .purse .icon { width: 22px; height: 22px; }
+  .held { font-size: 15px; min-height: 38px; }
+  .slot { width: 62px; height: 62px; border-radius: 12px; }
+  .slot .icon { width: 44px; height: 44px; }
+  .slot b { font-size: 13px; }
+  /* the belt sits in the middle while it fits, and still scrolls from its start when it does not */
+  .belt::before, .belt::after { content: ""; margin: auto; }
+  .toast, .banner { font-size: 16px; padding: 9px 18px; }
+  .farm .dialog { max-width: 540px; }
+}
+
+/* A phone on its side: the bar and the day share the top, the belt stands down the right, and the farm has the rest */
+@media (orientation: landscape) and (max-height: 560px) {
+  body.game-page.farm {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "bar hud belt"
+      "stage stage belt"
+      "held held belt";
+  }
+  .farm .play, .farm .desk { display: contents; }
+  .farm .bar {
+    grid-area: bar;
+    gap: 6px;
+    padding: calc(4px + env(safe-area-inset-top)) 4px 4px calc(10px + env(safe-area-inset-left));
+  }
+  .farm .bar h1 { display: none; }
+  .farm .bar .btn { padding: 5px 10px; font-size: 13px; }
+  .farm .hud { grid-area: hud; padding: calc(4px + env(safe-area-inset-top)) 12px 4px 8px; }
+  .farm .stage { grid-area: stage; }
+  .farm .held {
+    grid-area: held;
+    min-height: 0;
+    padding: 4px 12px calc(4px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+  }
+  .farm .held span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .farm .held .btn { padding: 3px 12px; }
+  .farm .belt {
+    grid-area: belt;
+    display: grid;
+    grid-template-columns: repeat(2, 48px);
+    grid-auto-rows: 48px;
+    align-content: start;
+    gap: 6px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    touch-action: pan-y;
+    padding: calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 8px;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+  }
+  .farm .slot { width: 48px; height: 48px; }
+  .farm .slot .icon { width: 34px; height: 34px; }
+  .farm .slot.gap { margin-left: 0; }
+  .farm .veil { place-items: center; padding: calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+  .farm .dialog { max-width: 600px; padding: 14px; max-height: calc(100vh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  @supports (height: 100dvh) {
+    .farm .dialog { max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  }
+}

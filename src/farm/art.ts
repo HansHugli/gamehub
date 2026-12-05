@@ -81,7 +81,12 @@ export interface Land {
   sapling: Sprite;
   rock: Sprite;
   weed: Sprite;
-  house: Sprite;
+  /** The floor of the quarry, the rock wall round it, and its rocks that hold ore, by what they hold. */
+  stone: Sprite[];
+  cliff: Sprite;
+  ore: Readonly<Record<string, Sprite>>;
+  /** The farmhouse as it was found, with the kitchen built on, and with the upstairs too. */
+  house: Sprite[];
   shop: Sprite;
   cottage1: Sprite;
   cottage2: Sprite;
@@ -162,14 +167,85 @@ function drawDoor(pen: Pen, x: number, y: number, w: number, h: number): void {
   pen("#b8b0a0", x - 2, y + h, w + 4, 2);
 }
 
-function drawHouse(pen: Pen, snow: boolean): void {
+/** The farmhouse, 80 wide: 64 tall, or 88 once it has an upstairs (level 2). Level 1 has the kitchen. */
+function drawHouse(pen: Pen, snow: boolean, level: number): void {
+  const wall = "#ead9b0";
+  const roof = "#b5533c";
+  // with an upstairs, the ground floor starts lower down the picture
+  const d = level >= 2 ? 24 : 0;
   pen("#8d6a5a", 59, 0, 9, 10);
   pen("#74564a", 59, 0, 9, 2);
-  drawWalls(pen, "#ead9b0", 2, 30, 76, 34);
-  drawRoof(pen, "#b5533c", 0, 4, 80, 28, snow);
-  drawDoor(pen, 33, 42, 14, 20);
-  drawWindow(pen, 9, 38, 14, 12);
-  drawWindow(pen, 57, 38, 14, 12);
+  if (level >= 2) {
+    drawWalls(pen, wall, 2, 30, 76, 26);
+    for (const x of [9, 34, 59]) drawWindow(pen, x, 37, 12, 11);
+    // curtains in the bedroom
+    pen("#d9534a", 35, 38, 2, 9);
+    pen("#d9534a", 43, 38, 2, 9);
+  }
+  drawWalls(pen, wall, 2, 30 + d, 76, 34);
+  drawRoof(pen, roof, 0, 4, 80, 28, snow);
+  if (level >= 1) {
+    // the stone stack of the kitchen range, up the front of the roof
+    pen("#5e646d", 11, 1, 12, 15);
+    pen("#9aa1ab", 12, 1, 10, 14);
+    pen("#7d8794", 20, 1, 2, 14);
+    pen("#5e646d", 10, 0, 14, 3);
+    pen("#7d8794", 11, 0, 12, 2);
+    pen("#b4bac2", 13, 5, 3, 1);
+    pen("#b4bac2", 16, 9, 3, 1);
+    pen("#7d8794", 13, 12, 4, 1);
+    if (snow) pen("#ffffff", 10, 0, 14, 2);
+  }
+  drawDoor(pen, 33, 42 + d, 14, 20);
+  drawWindow(pen, 57, 38 + d, 14, 12);
+  if (level < 1) {
+    drawWindow(pen, 9, 38 + d, 14, 12);
+    return;
+  }
+  // the kitchen window, wide and lit, with a box of flowers under it
+  pen("#6e4326", 7, 38 + d, 18, 12);
+  pen("#f3cf7a", 8, 39 + d, 16, 10);
+  pen("#fbe6a8", 9, 40 + d, 4, 2);
+  pen("#6e4326", 15, 39 + d, 2, 10);
+  pen("#6e4326", 8, 44 + d, 16, 1);
+  pen("#c9b48a", 6, 50 + d, 20, 2);
+  for (const [x, w] of [[6, 20], [56, 16]] as const) {
+    pen("#8a5a32", x, 52 + d, w, 3);
+    pen("#6e4a26", x, 54 + d, w, 1);
+    for (let i = 0; i * 4 + 3 < w; i++) {
+      pen(i % 2 ? "#f06f8f" : "#f6d24a", x + 2 + i * 4, 51 + d, 2, 1);
+      pen("#4ba646", x + 4 + i * 4, 51 + d, 1, 1);
+    }
+  }
+  // a porch over the door
+  pen("#6e4326", 29, 41 + d, 2, 21);
+  pen("#6e4326", 49, 41 + d, 2, 21);
+  pen(shade(roof, 0.7), 27, 39 + d, 26, 2);
+  pen(roof, 28, 36 + d, 24, 3);
+  pen(shade(roof, 1.25), 30, 35 + d, 20, 1);
+  if (snow) pen("#ffffff", 28, 35 + d, 24, 2);
+}
+
+/** A boulder, as the fields and the quarry have them. */
+function drawBoulder(pen: Pen, snow: boolean): void {
+  blob(pen, "#5e646d", 8, 10, 6.5, 5);
+  blob(pen, "#8d939c", 8, 9, 5.8, 4.3);
+  blob(pen, snow ? "#ffffff" : "#b4bac2", 6.5, 7, 3.2, 1.8);
+  pen("#5e646d", 9, 10, 3, 1);
+  pen("#5e646d", 5, 12, 2, 1);
+}
+/** Shards of quartz, standing up out of whatever is under them. */
+function drawQuartz(pen: Pen): void {
+  pen("#b3a6dd", 5, 5, 3, 8);
+  pen("#e9e4f7", 5, 4, 2, 8);
+  pen("#f7f4ff", 5, 3, 1, 6);
+  pen("#9a8cc9", 8, 7, 3, 6);
+  pen("#d6cdf2", 8, 6, 2, 6);
+  pen("#f7f4ff", 8, 5, 1, 4);
+  pen("#9a8cc9", 11, 9, 2, 4);
+  pen("#d6cdf2", 11, 8, 1, 4);
+  pen("#ffffff", 6, 5);
+  pen("#ffffff", 9, 8);
 }
 
 function drawCottage(pen: Pen, roof: string, wall: string, snow: boolean): void {
@@ -356,13 +432,51 @@ export function landArt(season: number): Land {
       blob(pen, t.leaf, 8, 6, 3, 3);
       pen(t.leafLight, 6, 4, 2, 1);
     }),
-    rock: sprite(16, 16, (pen) => {
-      blob(pen, "#5e646d", 8, 10, 6.5, 5);
-      blob(pen, "#8d939c", 8, 9, 5.8, 4.3);
-      blob(pen, snow ? "#ffffff" : "#b4bac2", 6.5, 7, 3.2, 1.8);
-      pen("#5e646d", 9, 10, 3, 1);
-      pen("#5e646d", 5, 12, 2, 1);
+    rock: sprite(16, 16, (pen) => drawBoulder(pen, snow)),
+    stone: [0, 1, 2].map((variant) =>
+      sprite(16, 16, (pen) => {
+        pen(snow ? "#cfd6dd" : "#a09c93", 0, 0, 16, 16);
+        scatter(pen, snow ? "#bac2cb" : "#8c887f", 6, 60 + variant * 3, 2, 1);
+        scatter(pen, snow ? "#e8edf2" : "#b5b1a7", 5, 61 + variant * 3, 1, 1);
+        scatter(pen, snow ? "#a9b2bc" : "#77736b", 2, 62 + variant * 3, 1, 1);
+      }),
+    ),
+    cliff: sprite(16, 16, (pen) => {
+      pen("#6f6b63", 0, 0, 16, 16);
+      pen("#847f76", 0, 3, 16, 4);
+      pen("#5c5852", 0, 7, 16, 1);
+      pen("#5c5852", 2, 12, 11, 1);
+      pen("#4d4a45", 5, 8, 1, 4);
+      pen("#4d4a45", 11, 13, 1, 3);
+      pen("#4d4a45", 13, 4, 1, 3);
+      pen("#948f85", 3, 4, 4, 1);
+      pen("#948f85", 8, 9, 3, 1);
+      // the turf of the land above
+      pen(snow ? "#ffffff" : t.grassDark, 0, 0, 16, 3);
+      pen(snow ? "#e3edf5" : t.grass, 0, 0, 16, 2);
+      for (let x = 1; x < 16; x += 4) pen(snow ? "#ffffff" : t.grassDark, x, 3, 2, 1);
     }),
+    ore: {
+      copper: sprite(16, 16, (pen) => {
+        drawBoulder(pen, snow);
+        for (const [x, y, w] of [[4, 9, 2], [9, 7, 3], [7, 11, 2], [12, 10, 1], [5, 12, 1]] as const) {
+          pen("#b8642a", x, y, w, 2);
+          pen("#f2a65a", x, y, w, 1);
+        }
+      }),
+      iron: sprite(16, 16, (pen) => {
+        drawBoulder(pen, snow);
+        for (const [x, y, w] of [[4, 8, 3], [10, 8, 2], [6, 11, 3], [11, 11, 2]] as const) {
+          pen("#3b3f4a", x, y, w, 2);
+          pen("#a85a44", x, y, Math.max(1, w - 1), 1);
+        }
+      }),
+      quartz: sprite(16, 16, (pen) => {
+        blob(pen, "#5e646d", 8, 12.5, 6.5, 3);
+        blob(pen, "#8d939c", 8, 12, 5.8, 2.4);
+        drawQuartz(pen);
+      }),
+    },
     weed: sprite(16, 16, (pen) => {
       const blades: [number, number, number][] = [[3, 9, 6], [5, 6, 9], [7, 8, 7], [9, 5, 10], [11, 8, 7], [13, 10, 5]];
       for (const [x, y, h] of blades) {
@@ -371,7 +485,7 @@ export function landArt(season: number): Land {
       }
       pen(shade(t.weed, 0.8), 4, 14, 9, 1);
     }),
-    house: sprite(80, 64, (pen) => drawHouse(pen, snow)),
+    house: [0, 1, 2].map((level) => sprite(80, level >= 2 ? 88 : 64, (pen) => drawHouse(pen, snow, level))),
     shop: sprite(96, 64, (pen) => drawShop(pen, snow)),
     cottage1: sprite(64, 64, (pen) => drawCottage(pen, "#5b7aa6", "#e9e0cf", snow)),
     cottage2: sprite(64, 64, (pen) => drawCottage(pen, "#8a5fa0", "#f0e2c4", snow)),
@@ -880,7 +994,198 @@ const DISH_ART: Readonly<Record<string, (pen: Pen) => void>> = {
     pen("#4f9a3a", 7, 9);
     steam(pen, 5);
   },
+  blackberry_fool: (pen) => {
+    drawBowl(pen, "#dfe5ec", "#c9a0dc", [
+      ["#f4e9ff", 6, 7, 3, 1],
+      ["#f4e9ff", 9, 8, 2, 1],
+      ["#3a2350", 5, 8, 2, 1],
+      ["#3a2350", 10, 6, 2, 2],
+      ["#5a3a8a", 10, 6],
+      ["#4f9a3a", 8, 6],
+    ]);
+  },
+  mushroom_omelette: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#c9972a", 8, 10.4, 5, 2.5);
+    blob(pen, "#f3d04e", 8, 10, 4.6, 2.1);
+    pen("#8a5a32", 5, 10, 2, 1);
+    pen("#c98a5a", 5, 9, 2, 1);
+    pen("#8a5a32", 9, 11, 2, 1);
+    pen("#c98a5a", 9, 10, 2, 1);
+    pen("#8a5a32", 8, 8, 1, 1);
+    pen("#6fa83c", 11, 9);
+    pen("#6fa83c", 4, 11);
+  },
+  stuffed_pepper: (pen) => {
+    drawPlate(pen);
+    for (const [x, dark, light] of [[5.5, "#a3231f", "#e0433a"], [10.5, "#b3801a", "#f2b33a"]] as const) {
+      blob(pen, dark, x, 9.8, 2.7, 3);
+      blob(pen, light, x - 0.2, 9.5, 2.2, 2.5);
+      pen("#f6e3a0", x - 2, 7, 4, 1);
+      pen("#c9853c", x - 1, 7, 1, 1);
+      pen("#4f9a3a", x, 5, 1, 2);
+    }
+  },
+  melon_ice: (pen) => {
+    drawBowl(pen, "#dfe5ec", "#f6a56a", []);
+    blob(pen, "#e0844a", 6, 6.4, 2.6, 2.4);
+    blob(pen, "#f6a56a", 5.8, 6, 2.2, 2);
+    blob(pen, "#e9a074", 10, 5.8, 2.6, 2.4);
+    blob(pen, "#fbc59a", 9.8, 5.4, 2.2, 2);
+    pen("#fde4cc", 5, 5);
+    pen("#fde4cc", 9, 4);
+    pen("#4f9a3a", 8, 3, 2, 1);
+    pen("#6cc05a", 7, 2, 2, 1);
+  },
+  beet_soup: (pen) => {
+    drawBowl(pen, "#e6ebf0", "#9c2a55", [
+      ["#f7e9f0", 6, 7, 3, 1],
+      ["#f7e9f0", 8, 8, 2, 1],
+      ["#c2507a", 10, 7, 2, 1],
+      ["#6fa83c", 5, 8],
+    ]);
+    steam(pen, 7);
+  },
+  kale_pie: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#9c6424", 8, 10.2, 6, 3);
+    blob(pen, "#e2a95a", 8, 9.6, 5.5, 2.5);
+    blob(pen, "#2f7a34", 8, 9.4, 3.8, 1.5);
+    blob(pen, "#4ba646", 7.6, 9.2, 3, 1.1);
+    for (let x = 3; x < 14; x += 2) pen("#f0c98a", x, 8 + (x % 4 === 3 ? 0 : 3), 1, 1);
+    pen("#e2a95a", 6, 9, 5, 1);
+    steam(pen, 6);
+  },
+  fish_pie: (pen) => {
+    drawBowl(pen, "#6f8fb3", "#f1dfa8", [
+      ["#c98a3c", 5, 7, 2, 1],
+      ["#c98a3c", 9, 8, 2, 1],
+      ["#c98a3c", 8, 6, 2, 1],
+      ["#fff6d8", 6, 6, 2, 1],
+      ["#9aa1ab", 11, 5, 2, 2],
+      ["#c9d2dc", 12, 4, 2, 1],
+    ]);
+    steam(pen, 4);
+  },
+  harvest_supper: (pen) => {
+    drawPlate(pen);
+    // pumpkin, an ear of corn, a fried egg and a piece of fish
+    blob(pen, "#b3561f", 4.5, 10.5, 2.6, 2.2);
+    blob(pen, "#f08a24", 4.4, 10.2, 2.2, 1.8);
+    pen("#f6d24a", 7, 7, 5, 2);
+    pen("#c9a23c", 8, 8, 1, 1);
+    pen("#c9a23c", 10, 8, 1, 1);
+    pen("#4f9a3a", 12, 7, 2, 2);
+    blob(pen, "#ffffff", 9, 11.4, 2.4, 1.5);
+    pen("#f6c23a", 9, 11, 1, 1);
+    blob(pen, "#c9853c", 12.5, 10.4, 1.8, 1.2);
+    pen("#6fa83c", 6, 12, 2, 1);
+    steam(pen, 6);
+  },
 };
+
+// ---------------------------------------------------------------- the dog and the cat
+
+const DOG = { body: "#b9763f", dark: "#8a5230", white: "#f6eedd" };
+const CAT = { body: "#8d939c", dark: "#5e646d", white: "#f4f4f4" };
+
+function drawDogHead(pen: Pen, x: number, y: number, asleep = false): void {
+  pen(DOG.body, x, y, 5, 5);
+  pen(DOG.dark, x, y, 2, 4);
+  pen(DOG.white, x + 3, y + 3, 3, 2);
+  pen("#2a2233", x + 5, y + 3);
+  if (asleep) pen(DOG.dark, x + 2, y + 2, 2, 1);
+  else pen("#2a2233", x + 3, y + 1);
+}
+
+/** A puppy facing right. Frame 0 stands, 1 is a step, 2 sits, 3 is curled up asleep. */
+function drawDog(pen: Pen, frame: number): void {
+  if (frame === 3) {
+    blob(pen, DOG.dark, 7.5, 12.8, 6, 3);
+    blob(pen, DOG.body, 7.5, 12.3, 5.5, 2.5);
+    pen(DOG.white, 4, 11, 3, 2);
+    pen(DOG.dark, 1, 13, 3, 1);
+    drawDogHead(pen, 9, 9, true);
+    return;
+  }
+  if (frame === 2) {
+    pen(DOG.dark, 2, 14, 3, 1);
+    pen(DOG.dark, 4, 9, 6, 6);
+    pen(DOG.body, 5, 8, 5, 7);
+    pen(DOG.white, 8, 10, 2, 4);
+    pen(DOG.dark, 4, 14, 4, 2);
+    pen(DOG.body, 9, 12, 2, 3);
+    pen(DOG.white, 9, 15, 3, 1);
+    drawDogHead(pen, 7, 3);
+    return;
+  }
+  const step = frame === 1;
+  // the tail wags with the step
+  pen(DOG.dark, step ? 1 : 2, step ? 5 : 6, 1, 3);
+  pen(DOG.dark, 2, 8, 1, 2);
+  pen(DOG.dark, step ? 2 : 3, 12, 2, step ? 3 : 4);
+  pen(DOG.dark, step ? 10 : 9, 12, 2, step ? 3 : 4);
+  pen(DOG.white, step ? 2 : 3, step ? 14 : 15, 2, 1);
+  pen(DOG.white, step ? 10 : 9, step ? 14 : 15, 2, 1);
+  pen(DOG.body, 6, 12, 2, 4);
+  pen(DOG.dark, 3, 8, 8, 5);
+  pen(DOG.body, 3, 8, 8, 4);
+  pen(DOG.white, 5, 8, 3, 2);
+  pen(DOG.white, 9, 10, 2, 2);
+  drawDogHead(pen, 9, 3);
+}
+
+function drawCatHead(pen: Pen, x: number, y: number, asleep = false): void {
+  pen(CAT.body, x, y + 1, 5, 4);
+  pen(CAT.dark, x, y, 1, 2);
+  pen(CAT.dark, x + 4, y, 1, 2);
+  pen(CAT.dark, x + 2, y + 1, 1, 1);
+  pen(CAT.white, x + 3, y + 3, 2, 2);
+  pen("#e9a0a8", x + 4, y + 3);
+  if (asleep) pen(CAT.dark, x + 2, y + 3, 2, 1);
+  else pen("#2f6b35", x + 3, y + 2);
+}
+
+/** A kitten facing right, with the same four frames as the puppy. */
+function drawCat(pen: Pen, frame: number): void {
+  if (frame === 3) {
+    blob(pen, CAT.dark, 7.5, 13.2, 5.6, 2.6);
+    blob(pen, CAT.body, 7.5, 12.8, 5.1, 2.2);
+    pen(CAT.dark, 5, 12, 1, 2);
+    pen(CAT.dark, 7, 12, 1, 2);
+    pen(CAT.dark, 2, 15, 7, 1);
+    drawCatHead(pen, 9, 9, true);
+    return;
+  }
+  if (frame === 2) {
+    pen(CAT.dark, 3, 15, 5, 1);
+    pen(CAT.dark, 2, 13, 1, 2);
+    pen(CAT.dark, 5, 9, 5, 7);
+    pen(CAT.body, 6, 8, 4, 8);
+    pen(CAT.dark, 6, 10, 2, 1);
+    pen(CAT.dark, 6, 12, 2, 1);
+    pen(CAT.white, 8, 10, 2, 4);
+    pen(CAT.white, 8, 15, 3, 1);
+    drawCatHead(pen, 7, 3);
+    return;
+  }
+  const step = frame === 1;
+  // the tail held up
+  pen(CAT.dark, 2, 5, 1, 5);
+  pen(CAT.dark, step ? 1 : 3, 4, 1, 2);
+  pen(CAT.dark, step ? 2 : 3, 12, 1, step ? 3 : 4);
+  pen(CAT.dark, step ? 11 : 10, 12, 1, step ? 3 : 4);
+  pen(CAT.body, 5, 12, 1, 4);
+  pen(CAT.body, 8, 12, 1, 4);
+  pen(CAT.white, 5, 15);
+  pen(CAT.white, 8, 15);
+  pen(CAT.dark, 3, 9, 8, 4);
+  pen(CAT.body, 3, 9, 8, 3);
+  pen(CAT.dark, 5, 9, 1, 2);
+  pen(CAT.dark, 7, 9, 1, 2);
+  pen(CAT.white, 9, 11, 2, 1);
+  drawCatHead(pen, 9, 4);
+}
 
 function drawHandle(pen: Pen): void {
   for (let i = 0; i < 9; i++) {
@@ -955,6 +1260,59 @@ const DRAWN: Readonly<Record<string, (pen: Pen) => void>> = {
     pen("#3d6f9f", 6, 1, 4, 2);
     pen("#c9d2dc", 10, 9, 1, 6);
     pen("#5d8fbf", 6, 11, 4, 2);
+  },
+  dog: (pen) => drawDog(pen, 2),
+  cat: (pen) => drawCat(pen, 2),
+  copper: (pen) => {
+    blob(pen, "#5e646d", 8, 10, 6, 4.6);
+    blob(pen, "#8d939c", 8, 9.4, 5.3, 3.9);
+    for (const [x, y, w] of [[4, 8, 3], [9, 7, 3], [6, 11, 3], [11, 10, 2]] as const) {
+      pen("#b8642a", x, y, w, 2);
+      pen("#f2a65a", x, y, w, 1);
+    }
+    pen("#ffd9a8", 9, 7);
+  },
+  iron: (pen) => {
+    blob(pen, "#3b3f4a", 8, 10, 6, 4.6);
+    blob(pen, "#6b717a", 8, 9.4, 5.3, 3.9);
+    for (const [x, y, w] of [[4, 8, 3], [9, 7, 3], [6, 11, 3], [11, 10, 2]] as const) {
+      pen("#7a3b2a", x, y, w, 2);
+      pen("#b8664a", x, y, w, 1);
+    }
+    pen("#c9d2dc", 5, 6, 2, 1);
+  },
+  quartz: (pen) => {
+    blob(pen, "#8d939c", 8, 13, 5, 2);
+    drawQuartz(pen);
+  },
+  // what the carpenter builds on to the farmhouse: a kitchen range, and a bed upstairs
+  kitchen: (pen) => {
+    pen("#3b4250", 11, 0, 3, 6);
+    pen("#2a2f3a", 2, 5, 12, 10);
+    pen("#3b4250", 3, 6, 10, 9);
+    pen("#5e646d", 2, 5, 12, 2);
+    pen("#1c2029", 4, 9, 8, 5);
+    pen("#f08a24", 5, 11, 6, 2);
+    pen("#f6d24a", 6, 12, 3, 1);
+    pen("#c9d2dc", 5, 9, 6, 1);
+    pen("#2b2119", 4, 3, 6, 2);
+    pen("#2b2119", 10, 3, 3, 1);
+    pen("#2a2f3a", 3, 15, 2, 1);
+    pen("#2a2f3a", 11, 15, 2, 1);
+  },
+  upstairs: (pen) => {
+    pen("#6e4326", 1, 4, 2, 11);
+    pen("#8a5a32", 1, 4, 2, 1);
+    pen("#6e4326", 13, 8, 2, 7);
+    pen("#6e4326", 3, 11, 10, 2);
+    pen("#f4ecd9", 3, 9, 10, 2);
+    pen("#ffffff", 3, 7, 4, 2);
+    pen("#d9dfe6", 3, 9, 4, 1);
+    pen("#3f7fd0", 7, 8, 6, 4);
+    pen("#5d9be0", 7, 8, 6, 1);
+    pen("#2f62a8", 7, 10, 6, 1);
+    pen("#6e4326", 2, 13, 1, 2);
+    pen("#6e4326", 13, 13, 1, 2);
   },
   hay: (pen) => {
     pen("#a8791f", 1, 5, 14, 10);
@@ -1256,6 +1614,15 @@ export function animalArt(kind: "hen" | "cow", which: number, left: boolean, fra
     const turned: Pen = left ? (colour, x, y, pw = 1, ph = 1) => pen(colour, w - x - pw, y, pw, ph) : pen;
     if (kind === "hen") drawHen(turned, HEN_COATS[which % HEN_COATS.length]!, frame);
     else drawCow(turned, COW_COATS[which % COW_COATS.length]!, frame);
+  });
+}
+
+/** The dog or the cat. Frame 0 stands, 1 is a step, 2 sits, 3 is asleep. */
+export function petArt(kind: "dog" | "cat", left: boolean, frame: number): Sprite {
+  return keep(`pet:${kind}:${left}:${frame}`, 16, 16, (pen) => {
+    const turned: Pen = left ? (colour, x, y, pw = 1, ph = 1) => pen(colour, 16 - x - pw, y, pw, ph) : pen;
+    if (kind === "dog") drawDog(turned, frame);
+    else drawCat(turned, frame);
   });
 }
 

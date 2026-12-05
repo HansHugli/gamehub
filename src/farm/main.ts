@@ -1,6 +1,7 @@
 import { keepOffline, lockPage, stored } from "../shell.ts";
-import { DOWN, LEFT, RIGHT, UP, animalArt, cropArt, iconArt, iconCopy, landArt, noise, personArt, type Dress, type Land, type Sprite } from "./art.ts";
+import { DOWN, LEFT, RIGHT, UP, animalArt, cropArt, iconArt, iconCopy, landArt, noise, personArt, petArt, type Dress, type Land, type Sprite } from "./art.ts";
 import {
+  BIG_ENERGY,
   BREEDS,
   BUILT,
   CROP_LIST,
@@ -8,11 +9,14 @@ import {
   FISH_LIST,
   GOALS,
   H,
+  HOME,
   MAX_ENERGY,
   NPCS,
   PATH,
+  PET_NAMES,
   PLACES,
   SEASONS,
+  STONE,
   TREE_AGE,
   W,
   WATER,
@@ -20,12 +24,14 @@ import {
   WORLD,
   YARD_CELLS,
   addHay,
+  adoptPet,
   advance,
   animalHearts,
   animalsOf,
   animalsOut,
   binValue,
   buy,
+  canBuild,
   canCook,
   canMake,
   catchFish,
@@ -35,6 +41,7 @@ import {
   cook,
   cropOf,
   dateText,
+  dishesFor,
   eat,
   findPath,
   fishCount,
@@ -47,13 +54,18 @@ import {
   isRipe,
   itemOf,
   make,
+  maxEnergy,
   milk,
   newGame,
+  nextPlan,
   npcOf,
   npcSpot,
+  orderHouse,
   packBackup,
   perform,
   pet,
+  petDue,
+  petHearts,
   placeAt,
   reachOf,
   readBackup,
@@ -65,6 +77,7 @@ import {
   shopStock,
   sleep,
   standCells,
+  strokePet,
   talk,
   thingAt,
   toBin,
@@ -83,6 +96,8 @@ import {
   type ItemKind,
   type Morning,
   type Npc,
+  type Pet,
+  type PetKind,
 } from "./game.ts";
 import { isMusicOn, isMuted, play, restTune, setHidden, setMusicOn, setMuted, setRain, setTune, wake, type Sound } from "./sound.ts";
 
@@ -157,7 +172,7 @@ let asleep = false;
 interface Job {
   x: number;
   y: number;
-  intent: Intent | "talk" | "tend";
+  intent: Intent | "talk" | "tend" | "stroke";
   held: Held;
   npc?: string;
   /** The animal to make a fuss of. */
@@ -272,9 +287,57 @@ function syncCritters(everyone = false): void {
   }
 }
 
+/** The dog or the cat as it is drawn. The game keeps who it is; where it has got to is the screen's affair. */
+interface Mate {
+  fx: number;
+  fy: number;
+  /** The tile it is on, or is stepping onto. */
+  cx: number;
+  cy: number;
+  left: boolean;
+  phase: number;
+  /** Seconds it has stayed where it is: after a moment it sits, and a cat left long enough sleeps. */
+  still: number;
+  /** Seconds before it next thinks of nosing about. */
+  rest: number;
+}
+let mate: Mate | null = null;
+/** Beside the farmhouse door, where the pet sleeps. */
+const DOORSTEP: readonly [number, number] = [HOME[0] + 1, HOME[1]];
+const PET_BEDTIME = 21 * 60;
+
+/** The tiles beside a tile that can be stood on. */
+function besideCells(x: number, y: number): number[] {
+  return (
+    [
+      [0, 1],
+      [1, 0],
+      [-1, 0],
+      [0, -1],
+    ] as const
+  )
+    .filter(([dx, dy]) => walkable(g, x + dx, y + dy))
+    .map(([dx, dy]) => cellOf(x + dx, y + dy));
+}
+
+/** Puts the pet where it would be: at the door in the morning and at night, a dog otherwise at the farmer's heel. */
+function placeMate(): void {
+  if (!g.pet) {
+    mate = null;
+    return;
+  }
+  let [x, y] = DOORSTEP;
+  if (g.pet.kind === "dog" && g.minutes < PET_BEDTIME && (g.px !== HOME[0] || g.py !== HOME[1])) {
+    const near = besideCells(g.px, g.py)[0];
+    if (near !== undefined) [x, y] = [xOf(near), yOf(near)];
+  }
+  mate = { fx: x, fy: y, cx: x, cy: y, left: false, phase: 0, still: 0, rest: 2 };
+}
+
 /** Puts everyone where the hour says they should be, with no walking. */
 function settle(): void {
   syncCritters(true);
+  placeMate();
   hero.fx = g.px;
   hero.fy = g.py;
   hero.path = [];
@@ -338,16 +401,17 @@ function heldText(): string {
 
 let hudKey = "";
 function paintHud(): void {
-  const key = `${g.day}|${Math.floor(g.minutes / 10)}|${g.weather}|${g.energy}|${g.coins}`;
+  const key = `${g.day}|${Math.floor(g.minutes / 10)}|${g.weather}|${g.energy}|${g.coins}|${g.house}`;
   if (key === hudKey) return;
   hudKey = key;
   dateEl.textContent = dateText(g.day);
   clockEl.textContent = clockText(g.minutes);
   skyEl.textContent = g.weather === "sun" ? "Clear" : seasonOf(g.day) === 3 ? "Snow" : "Rain";
-  energyEl.style.width = `${(g.energy / MAX_ENERGY) * 100}%`;
+  energyEl.style.width = `${(g.energy / maxEnergy(g)) * 100}%`;
   gaugeEl.classList.toggle("low", g.energy < 30 && g.energy >= 12);
   gaugeEl.classList.toggle("out", g.energy < 12);
-  gaugeEl.setAttribute("aria-label", `Energy ${Math.round(g.energy)} of ${MAX_ENERGY}`);
+  gaugeEl.classList.toggle("big", maxEnergy(g) > MAX_ENERGY);
+  gaugeEl.setAttribute("aria-label", `Energy ${Math.round(g.energy)} of ${maxEnergy(g)}`);
   coinsEl.textContent = g.coins.toLocaleString("en");
 }
 
@@ -416,6 +480,8 @@ eatButton.addEventListener("click", () => {
 interface Choice {
   label: string;
   primary?: boolean;
+  /** Shown, but not to be pressed yet. */
+  disabled?: boolean;
   act?: () => void;
 }
 
@@ -461,6 +527,7 @@ function openSheet(title: string, parts: Node[], choices: Choice[]): void {
           choice.act?.();
         },
         choice.primary,
+        choice.disabled,
       ),
     ),
   );
@@ -718,7 +785,8 @@ function openTalk(id: string): void {
 /** The farmhouse kitchen: what is carried becomes a meal. */
 function openKitchen(): void {
   const fish = fishCount(g);
-  const lines = DISHES.map((dish) => {
+  const dishes = dishesFor(g);
+  const lines = dishes.map((dish) => {
     const needs = Object.keys(dish.needs).length ? [needsText(dish.needs)] : [];
     if (dish.anyFish) needs.push(`${dish.anyFish} fish of any kind (you have ${fish})`);
     const carried = has(g.bag, dish.id);
@@ -736,7 +804,42 @@ function openKitchen(): void {
       ),
     ]);
   });
-  openSheet("Kitchen", [h("p", "", "A meal gives more energy than what went into it, and sells for more. A dish that takes any fish uses the cheapest you carry."), rows(lines)], [{ label: "Done", primary: true }]);
+  const parts: Node[] = [h("p", "", "A meal gives more energy than what went into it, and sells for more. A dish that takes any fish uses the cheapest you carry."), rows(lines)];
+  if (dishes.length < DISHES.length) parts.push(h("p", "note", `A bigger kitchen would cook ${DISHES.length - dishes.length} more dishes. Tap the farmhouse and choose Build on.`));
+  openSheet("Kitchen", parts, [{ label: "Done", primary: true }]);
+}
+
+/** What the carpenter would add to the farmhouse next, and what it takes. */
+function openBuild(): void {
+  const plan = nextPlan(g);
+  if (!plan || g.building) return;
+  const kitchen = plan.level === 1;
+  const about = kitchen
+    ? `A kitchen with a range, built on to the house. It cooks ${DISHES.length - dishesFor(g).length} more dishes, and bigger ones.`
+    : `An upstairs, with a proper bedroom. A night in it gives ${BIG_ENERGY} energy in place of ${MAX_ENERGY}.`;
+  const ore = kitchen ? "Copper" : "Iron";
+  openSheet(
+    "Build on",
+    [
+      h("p", "", "Tobin, the village carpenter, builds on to the farmhouse. Pay him and find him the makings, and it is done by morning."),
+      rows([line(kitchen ? "kitchen" : "upstairs", plan.name, `${about} Takes ${plan.coins.toLocaleString("en")} coins (you have ${g.coins.toLocaleString("en")}), ${needsText(plan.needs)}.`)]),
+      h("p", "note", `${ore} ore comes out of the old quarry, down the lane that runs south from the village through the meadow.`),
+    ],
+    [
+      { label: "Not now", act: askSleep },
+      {
+        label: "Have it built",
+        primary: true,
+        disabled: !canBuild(g, plan),
+        act: () => {
+          const result = orderHouse(g);
+          play(result.ok ? "make" : "no");
+          say(result.ok ? "Tobin will be over with his tools. It will be done by morning." : (result.msg ?? ""));
+          changed();
+        },
+      },
+    ],
+  );
 }
 
 function askSleep(): void {
@@ -750,7 +853,51 @@ function askSleep(): void {
     const hay = g.sheds[breed.kind].hay;
     if (hay < n) parts.push(h("p", "note", `The ${itemOf(breed.shed).name.toLowerCase()} has ${hay} hay for ${plural(n, breed.name.toLowerCase())}. One without hay gives nothing tomorrow.`));
   }
-  openSheet("Farmhouse", parts, [{ label: "Not yet" }, { label: "Cook", act: openKitchen }, { label: "Sleep", primary: true, act: () => endDay(false) }]);
+  const plan = nextPlan(g);
+  if (g.building && plan) parts.push(h("p", "note", `Tobin has what he needs for the ${plan.name.toLowerCase()}. He builds tonight.`));
+  const build: Choice[] = plan && !g.building ? [{ label: "Build on", act: openBuild }] : [];
+  openSheet("Farmhouse", parts, [{ label: "Not yet" }, ...build, { label: "Cook", act: openKitchen }, { label: "Sleep", primary: true, act: () => endDay(false) }]);
+}
+
+/** A puppy and a kitten at the door, one of which stays. */
+function offerPet(): void {
+  openSheet(
+    "Someone at the door",
+    [
+      h("p", "", "Bram is on the step with a basket, out of breath."),
+      h("p", "quote", "“The shop cat had kittens and Ilse's dog had puppies and Grandpa says a farm wants company. You can have one. I couldn't choose, so I brought both.”"),
+      rows([line("dog", "The puppy", "Goes wherever you go, at a trot."), line("cat", "The kitten", "Keeps to the farm, and to its own hours.")]),
+      h("p", "note", "Whichever stays asks for nothing. A fuss a day makes it fonder, and a fond one sometimes brings you something in the morning."),
+    ],
+    [
+      { label: "The puppy", act: () => namePet("dog") },
+      { label: "The kitten", act: () => namePet("cat") },
+    ],
+  );
+  play("talk");
+}
+function namePet(kind: PetKind): void {
+  openSheet(
+    kind === "dog" ? "The puppy" : "The kitten",
+    [h("p", "quote", "“What are you going to call it?”")],
+    PET_NAMES[kind].map((name) => ({
+      label: name,
+      act: () => {
+        if (!adoptPet(g, kind, name).ok) return;
+        placeMate();
+        play(voiceOfPet(kind));
+        say(`${name} has moved in. Tap ${name} to make a fuss.`);
+        changed();
+      },
+    })),
+  );
+}
+function voiceOfPet(kind: PetKind): Sound {
+  return kind === "dog" ? "bark" : "mew";
+}
+function petFond(pet: Pet): string {
+  const hearts = petHearts(pet);
+  return "♥".repeat(hearts) + "♡".repeat(5 - hearts);
 }
 
 function showMorning(m: Morning): void {
@@ -766,11 +913,22 @@ function showMorning(m: Morning): void {
   const milky = g.animals.filter((animal) => animal.ready).length;
   if (milky) parts.push(h("p", "", `${plural(milky, "cow has", "cows have")} milk to give.`));
   if (m.hungry) parts.push(h("p", "", `${plural(m.hungry, "animal")} had no hay last night and went hungry.`));
+  if (m.built === 1) parts.push(h("p", "quote", "Tobin and Bram were at it all night: the farmhouse has a kitchen now, with a range. There are new dishes to cook."));
+  if (m.built === 2) parts.push(h("p", "quote", "The hammering stopped before dawn: the farmhouse has an upstairs. You slept in a proper bed, and it shows."));
+  if (m.found && g.pet) parts.push(h("p", "", `${g.pet.name} ${g.pet.kind === "dog" ? "has dug something up for you" : "has left you something on the step"}: ${amount(m.found[0], m.found[1])}.`));
   if (m.sold.length) {
     parts.push(h("p", "sub", `The bin paid ${m.earned} coins`));
     parts.push(rows(m.sold.map(([id, n]) => line(id, `${itemOf(id).name} × ${n}`, `${itemOf(id).sell * n} coins`))));
   }
-  openSheet(`${dateText(m.day)}, year ${yearOf(m.day)}`, parts, [{ label: "Up and out", primary: true }]);
+  openSheet(`${dateText(m.day)}, year ${yearOf(m.day)}`, parts, [
+    {
+      label: "Up and out",
+      primary: true,
+      act: () => {
+        if (petDue(g)) offerPet();
+      },
+    },
+  ]);
 }
 
 /** Rain can be heard; snow falls without a sound. */
@@ -820,9 +978,13 @@ const HELP: readonly string[] = [
   "Pick the rod and tap the pond to cast. The float may twitch as a fish tries the bait: wait. When it goes right under, tap to pull, and be quick with the better fish. Which fish bite depends on the season, the weather and the hour; rain brings them on.",
   "Tap the farmhouse and choose Cook to make a meal from what you carry. A fish has to be cooked before it is eaten. A meal gives far more energy than its makings and sells for more.",
   "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
+  "A lane runs south from the village square, through the meadow, to an old quarry. Its rocks give more stone than the stones of your fields; some hold copper or iron ore, and a few hold quartz. More rock comes down each night.",
+  "Tobin, the carpenter, builds on to the farmhouse: tap the farmhouse and choose Build on. First a kitchen, which cooks more dishes; then an upstairs, where a night's sleep gives more energy. Each takes coins, wood, stone and ore from the quarry, and is built in the night.",
+  "Early on, a puppy and a kitten are brought to your door, and one stays. A dog goes where you go; a cat keeps to the farm. Tap yours to make a fuss of it. A fond one sometimes brings you something in the morning.",
   "Menu, Backup saves the whole farm as a file or as text, and restores one. The farm is kept by the browser, so clearing the browser's data loses it: keep a backup.",
   "To have the farm on your home screen: in Safari, tap Share, then Add to Home Screen. It then opens full screen and plays with no network. A farm on the home screen is kept apart from the one in Safari: make a backup in Safari first, and restore it there.",
   "There is a tune for each season, played more quietly at night and in the rain. Sound and music can each be turned off in Menu. A phone set to silent stays silent.",
+  "The farm plays with the phone upright or on its side. A tablet shows more of the land.",
 ];
 
 function openHelp(): void {
@@ -873,6 +1035,15 @@ function openJournal(): void {
     block.append(row, h("p", "hearts", fondText(animal)));
     return block;
   });
+  if (g.pet) {
+    const row = h("p", "goal");
+    const text = h("span");
+    text.append(h("b", "", g.pet.name), ` Your ${g.pet.kind}. ${g.pet.petted ? "Had a fuss today." : "Would like a fuss."}`);
+    row.append(h("i", "hearts", "♥"), text);
+    const block = h("div");
+    block.append(row, h("p", "hearts", petFond(g.pet)));
+    beasts.unshift(block);
+  }
   const landed = FISH_LIST.filter((fish) => has(g.stats.caught, fish.id) > 0);
   const fishes: Node[] = landed.map((fish) => {
     const row = h("p", "goal");
@@ -883,7 +1054,7 @@ function openJournal(): void {
   });
   if (landed.length < FISH_LIST.length) fishes.push(h("p", "note", `${plural(FISH_LIST.length - landed.length, "kind")} not yet caught. They differ by season, weather and hour.`));
   const kinds = CROP_LIST.filter((crop) => has(g.stats.shipped, crop.id) > 0).length;
-  const sums = `Year ${yearOf(g.day)}. ${g.stats.earned.toLocaleString("en")} coins earned, ${plural(g.stats.harvested, "crop")} picked, ${kinds} of ${CROP_LIST.length} kinds sold, ${g.stats.fish} fish landed, ${plural(g.stats.cooked, "meal")} cooked.`;
+  const sums = `Year ${yearOf(g.day)}. ${g.stats.earned.toLocaleString("en")} coins earned, ${plural(g.stats.harvested, "crop")} picked, ${kinds} of ${CROP_LIST.length} kinds sold, ${g.stats.fish} fish landed, ${plural(g.stats.cooked, "meal")} cooked, ${plural(g.stats.quarried, "quarry rock")} broken. The farmhouse ${g.house >= 2 ? "has a kitchen and an upstairs" : g.house === 1 ? "has a kitchen" : "is as you found it"}.`;
   openSheet("Journal", [h("p", "", sums), h("p", "sub", "Goals"), ...goals, h("p", "sub", "The village"), ...people, ...(beasts.length ? [h("p", "sub", "The animals"), ...beasts] : []), h("p", "sub", "Fish"), ...fishes], [{ label: "Close", primary: true }]);
 }
 
@@ -1258,12 +1429,50 @@ function tendJob(job: Job): boolean {
   return true;
 }
 
+/** A fuss for the dog or the cat. */
+function strokeJob(): boolean {
+  const m = mate;
+  const pet = g.pet;
+  if (!m || !pet) {
+    jobs.shift();
+    return true;
+  }
+  const path = findPath(g, g.px, g.py, besideCells(m.cx, m.cy));
+  if (!path) {
+    jobs.shift();
+    say("You can't get there.");
+    return true;
+  }
+  if (path.length) {
+    hero.path = path;
+    return true;
+  }
+  // wait for it to finish its step
+  if (m.fx !== m.cx || m.fy !== m.cy) return false;
+  jobs.shift();
+  face(m.cx, m.cy);
+  if (m.cx !== g.px) m.left = m.cx > g.px;
+  const stroked = strokePet(g);
+  if (stroked.ok) floats.push({ x: m.cx, y: m.cy - 0.3, text: "♥", icon: "", age: 0 });
+  play(voiceOfPet(pet.kind));
+  hero.acting = ACT_TIME;
+  hero.tool = "";
+  // it sits to be made a fuss of
+  m.still = 2;
+  m.rest = 3;
+  if (stroked.ok) say(`${pet.name} ${pet.kind === "dog" ? "wags all over" : "purrs"}. ${petFond(pet)}`);
+  else say(`${pet.name} ${pet.kind === "dog" ? "rolls over for more" : "leans on your hand"}. ${petFond(pet)}`);
+  changed();
+  return true;
+}
+
 /** Takes up the first job: walks towards it, or does it. False when there is nothing to do yet. */
 function nextJob(): boolean {
   const job = jobs[0];
   if (!job) return false;
   if (job.intent === "talk") return talkJob(job);
   if (job.intent === "tend") return tendJob(job);
+  if (job.intent === "stroke") return strokeJob();
   const intent = intentAt(g, job.held, job.x, job.y);
   if (intent !== job.intent) {
     jobs.shift();
@@ -1474,6 +1683,68 @@ function updateCritters(dt: number): void {
   }
 }
 
+/** Whether the pet is where it stays put: on the doorstep at night, and a cat there out of the rain or with the farmer away. */
+function mateAtRest(m: Mate, pet: Pet): boolean {
+  if (m.cx !== DOORSTEP[0] || m.cy !== DOORSTEP[1]) return false;
+  return g.minutes >= PET_BEDTIME || (pet.kind === "cat" && (g.weather === "rain" || g.px > 27));
+}
+
+/** Where the pet is making for, or null when it is content where it is. */
+function mateGoal(m: Mate, pet: Pet): readonly [number, number] | null {
+  const home = m.cx === DOORSTEP[0] && m.cy === DOORSTEP[1] ? null : DOORSTEP;
+  if (g.minutes >= PET_BEDTIME || (pet.kind === "cat" && g.weather === "rain")) return home;
+  const far = Math.abs(m.cx - g.px) + Math.abs(m.cy - g.py);
+  // a cat keeps to the farm, and comes over in its own time; a dog stays at the farmer's heel
+  if (pet.kind === "cat") return g.px > 27 ? home : far > 4 ? [g.px, g.py] : null;
+  return far > 2 ? [g.px, g.py] : null;
+}
+
+function updateMate(dt: number): void {
+  const m = mate;
+  const pet = g.pet;
+  if (!m || !pet) return;
+  if (m.fx === m.cx && m.fy === m.cy) {
+    m.phase = 0;
+    m.still += dt;
+    // stay put for a farmer on their way over
+    if (jobs[0]?.intent === "stroke") return;
+    const goal = mateGoal(m, pet);
+    let next: number | undefined;
+    if (goal) {
+      const [gx, gy] = goal;
+      const beside = gx === g.px && gy === g.py ? besideCells(gx, gy) : [];
+      next = findPath(g, m.cx, m.cy, beside.length ? beside : [cellOf(gx, gy)])?.[0];
+    } else if (!mateAtRest(m, pet)) {
+      // nothing to do: now and then it noses about, never far from the farmer
+      m.rest -= dt;
+      if (m.rest > 0) return;
+      m.rest = pet.kind === "dog" ? 2 + Math.random() * 5 : 7 + Math.random() * 12;
+      const ways = besideCells(m.cx, m.cy).filter((c) => {
+        const far = Math.abs(xOf(c) - g.px) + Math.abs(yOf(c) - g.py);
+        return far > 0 && far <= 3;
+      });
+      next = ways[Math.floor(Math.random() * ways.length)];
+    }
+    if (next === undefined) return;
+    if (xOf(next) !== m.cx) m.left = xOf(next) < m.cx;
+    m.cx = xOf(next);
+    m.cy = yOf(next);
+    m.still = 0;
+  }
+  const far = Math.abs(m.cx - g.px) + Math.abs(m.cy - g.py);
+  const step = (pet.kind === "dog" ? (far > 5 ? 7.5 : 4.5) : 3.2) * dt;
+  const dx = m.cx - m.fx;
+  const dy = m.cy - m.fy;
+  if (Math.abs(dx) + Math.abs(dy) <= step) {
+    m.fx = m.cx;
+    m.fy = m.cy;
+  } else {
+    m.fx += Math.sign(dx) * step;
+    m.fy += Math.sign(dy) * step;
+  }
+  m.phase += dt * 10;
+}
+
 let clockOwed = 0;
 function update(dt: number): void {
   clockOwed += dt * MINUTES_PER_SECOND;
@@ -1492,6 +1763,7 @@ function update(dt: number): void {
   updateFishing(dt);
   updateWalkers(dt);
   updateCritters(dt);
+  updateMate(dt);
   for (const [cell, left] of struck) {
     if (left <= dt) struck.delete(cell);
     else struck.set(cell, left - dt);
@@ -1545,6 +1817,11 @@ function tap(x: number, y: number): Intent | null {
       y += 1;
       intent = "chop";
     }
+  }
+  // a tap on the dog or the cat is a fuss, unless there is work to do on the tile it has chosen to sit on
+  if (mate && (intent === "walk" || intent === "none") && Math.round(mate.fx) === x && Math.round(mate.fy) === y) {
+    ask([{ x, y, intent: "stroke", held }]);
+    return null;
   }
   if (intent === "none") {
     const thing = thingAt(g, x, y);
@@ -1601,8 +1878,10 @@ function resize(): void {
   const ratio = Math.min(3, window.devicePixelRatio || 1);
   canvas.width = Math.max(1, Math.round(rect.width * ratio));
   canvas.height = Math.max(1, Math.round(rect.height * ratio));
-  // whole art pixels, and about ten tiles across a phone
-  unit = Math.max(2, Math.floor(Math.min(canvas.width / (16 * 9.5), canvas.height / (16 * 8))));
+  // whole art pixels: about ten tiles across a phone held upright, and a tile never much bigger than a
+  // fingertip, so that a phone on its side or a tablet shows more of the land and not the same land larger
+  const fit = Math.floor(Math.min(canvas.width / (16 * 9.5), canvas.height / (16 * 8)));
+  unit = Math.max(2, Math.min(fit, Math.round((50 * ratio) / 16)));
   tile = 16 * unit;
 }
 
@@ -1619,11 +1898,26 @@ function grassOf(x: number, y: number): Sprite {
   return land.grass[n < 0.32 ? 0 : n < 0.62 ? 1 : n < 0.9 ? 2 : 3] ?? iconArt("");
 }
 
+/** The rock wall round the quarry: the woods' tiles that touch its floor, where no tree stands. */
+const CLIFF: ReadonlySet<number> = new Set(
+  Array.from({ length: W * H }, (_, c) => c).filter((c) => {
+    if (WORLD.ground[c] !== WOODS) return false;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = xOf(c) + dx;
+        const y = yOf(c) + dy;
+        if (x >= 0 && y >= 0 && x < W && y < H && WORLD.ground[cellOf(x, y)] === STONE) return true;
+      }
+    }
+    return false;
+  }),
+);
+
 function drawGround(x0: number, y0: number, x1: number, y1: number, ripple: number): void {
   const edge = (x: number, y: number, kind: number): boolean => {
     if (x < 0 || y < 0 || x >= W || y >= H) return false;
     const other = WORLD.ground[cellOf(x, y)];
-    return kind === PATH ? other !== PATH && other !== BUILT : other !== WATER;
+    return kind === PATH ? other !== PATH && other !== BUILT && other !== STONE : other !== WATER;
   };
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
@@ -1639,7 +1933,15 @@ function drawGround(x0: number, y0: number, x1: number, y1: number, ripple: numb
         if (edge(x + 1, y, ground)) ctx.fillRect(sx + tile - wide, sy, wide, tile);
         if (edge(x, y - 1, ground)) ctx.fillRect(sx, sy, tile, wide);
         if (edge(x, y + 1, ground)) ctx.fillRect(sx, sy + tile - wide, tile, wide);
-      } else if (ground === WOODS) put(land.woods, sx, sy);
+      } else if (ground === WOODS) put(CLIFF.has(c) ? land.cliff : land.woods, sx, sy);
+      else if (ground === STONE) {
+        put(land.stone[Math.floor(noise(x, y, 9) * land.stone.length)] ?? land.path, sx, sy);
+        // the wall to the north throws a little shade
+        if (y > 0 && WORLD.ground[cellOf(x, y - 1)] === WOODS) {
+          ctx.fillStyle = "rgba(0,0,0,0.2)";
+          ctx.fillRect(sx, sy, tile, unit * 3);
+        }
+      }
       // the well stands on the paving of the square
       else if (ground === BUILT && placeAt(x, y)?.id === "well") put(land.path, sx, sy);
       else put(grassOf(x, y), sx, sy);
@@ -1661,7 +1963,7 @@ function drawMarks(now: number): void {
       ctx.beginPath();
       ctx.arc(sx + tile / 2, sy + tile / 2, tile * 0.22, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (job.intent !== "talk" && job.intent !== "tend") ctx.strokeRect(sx + unit * 1.5, sy + unit * 1.5, tile - unit * 3, tile - unit * 3);
+    } else if (job.intent !== "talk" && job.intent !== "tend" && job.intent !== "stroke") ctx.strokeRect(sx + unit * 1.5, sy + unit * 1.5, tile - unit * 3, tile - unit * 3);
   }
 }
 
@@ -1676,7 +1978,7 @@ function drawThing(x: number, y: number, now: number): void {
   const sx = x * tile - camX;
   const sy = y * tile - camY;
   if (WORLD.ground[c] === WOODS) {
-    put(land.tree, sx + Math.round((noise(x, y, 7) - 0.5) * 4) * unit, sy - tile - Math.floor(noise(x, y, 8) * 4) * unit);
+    if (!CLIFF.has(c)) put(land.tree, sx + Math.round((noise(x, y, 7) - 0.5) * 4) * unit, sy - tile - Math.floor(noise(x, y, 8) * 4) * unit);
     return;
   }
   const thing = g.tiles[c];
@@ -1688,7 +1990,7 @@ function drawThing(x: number, y: number, now: number): void {
       else put(land.sapling, sx + shake, sy);
       break;
     case "rock":
-      put(land.rock, sx + shake, sy);
+      put((thing.ore ? land.ore[thing.ore] : null) ?? land.rock, sx + shake, sy);
       break;
     case "weed":
       put(land.weed, sx, sy);
@@ -1719,10 +2021,11 @@ function drawThing(x: number, y: number, now: number): void {
   }
 }
 
-const PLACE_ART: Readonly<Record<string, keyof Land>> = { house: "house", shop: "shop", cottage1: "cottage1", cottage2: "cottage2", bin: "bin", bench: "bench", well: "well" };
+const PLACE_ART: Readonly<Record<string, keyof Land>> = { shop: "shop", cottage1: "cottage1", cottage2: "cottage2", bin: "bin", bench: "bench", well: "well" };
 
-/** A shed is a ruin until it is mended. */
+/** A shed is a ruin until it is mended, and the farmhouse grows as it is built on to. */
 function placeArt(id: string): Sprite | null {
+  if (id === "house") return land.house[g.house] ?? land.house[0] ?? null;
   if (id === "coop") return g.sheds.hen.built ? land.coop : land.coopOld;
   if (id === "barn") return g.sheds.cow.built ? land.barn : land.barnOld;
   const art = land[PLACE_ART[id] ?? "bin"];
@@ -1739,6 +2042,22 @@ function drawCritter(c: Critter): void {
   ctx.ellipse(sx + tile / 2, sy + tile - unit * 1.5, unit * (c.kind === "hen" ? 4 : 9), unit * (c.kind === "hen" ? 1.5 : 2.5), 0, 0, Math.PI * 2);
   ctx.fill();
   put(art, sx + Math.round((16 - art.width) / 2) * unit, sy + tile - (art.height + 1) * unit);
+}
+
+/** The dog or the cat: trotting, standing, sitting once it has been still a moment, or asleep. */
+function drawMate(m: Mate, pet: Pet): void {
+  const sx = Math.round(m.fx * tile - camX);
+  const sy = Math.round(m.fy * tile - camY);
+  const moving = m.fx !== m.cx || m.fy !== m.cy;
+  const asleep = !moving && ((mateAtRest(m, pet) && g.minutes >= PET_BEDTIME) || (pet.kind === "cat" && m.still > 14));
+  const frame = moving ? Math.floor(m.phase) % 2 : asleep ? 3 : m.still > 1.2 ? 2 : 0;
+  // sitting, it looks to the farmer
+  const left = !moving && !asleep && m.cx !== g.px ? g.px < m.cx : m.left;
+  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  ctx.beginPath();
+  ctx.ellipse(sx + tile / 2, sy + tile - unit * 1.5, unit * 5, unit * 1.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  put(petArt(pet.kind, left, frame), sx, sy - unit);
 }
 
 function drawPerson(art: Sprite, fx: number, fy: number): void {
@@ -1933,6 +2252,7 @@ function draw(now: number): void {
     for (const critter of critters) {
       if (!critter.hidden && rowOf(critter.fy) === y) drawCritter(critter);
     }
+    if (mate && g.pet && rowOf(mate.fy) === y) drawMate(mate, g.pet);
     for (const walker of shown) {
       if (rowOf(walker.fy) !== y) continue;
       const moving = walker.fx !== walker.cx || walker.fy !== walker.cy;
@@ -1940,8 +2260,13 @@ function draw(now: number): void {
     }
     if (rowOf(hero.fy) === y) drawHero();
   }
-  // a farmer right behind the trees of the woods shows through them
-  if (WORLD.ground[cellOf(Math.round(hero.fx), Math.min(H - 1, Math.round(hero.fy) + 1))] === WOODS) {
+  // a farmer right behind the trees of the woods, or behind the upstairs of the farmhouse, shows through
+  const heroX = Math.round(hero.fx);
+  const heroY = Math.round(hero.fy);
+  const front = cellOf(heroX, Math.min(H - 1, heroY + 1));
+  const house = PLACES[0];
+  const behindHouse = g.house >= 2 && house !== undefined && heroY === house.y - 1 && heroX >= house.x && heroX < house.x + house.w;
+  if ((WORLD.ground[front] === WOODS && !CLIFF.has(front)) || behindHouse) {
     ctx.globalAlpha = 0.55;
     drawHero();
     ctx.globalAlpha = 1;

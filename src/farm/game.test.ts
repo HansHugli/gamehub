@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   BACKUP_MARK,
   BIG_CAN_SIZE,
+  BIG_ENERGY,
   BREEDS,
   CAN_SIZE,
   CROP_LIST,
@@ -13,23 +14,32 @@ import {
   GRASS,
   H,
   HOME,
+  HOUSE_PLANS,
   LATE,
   MAX_ENERGY,
   NPCS,
+  ORES,
+  PATH,
+  PET_DAY,
+  PET_NAMES,
   PLACES,
+  QUARRY_CELLS,
   RECIPES,
   SEASON_DAYS,
+  STONE,
   TREE_HP,
   W,
   WAKE,
   WORLD,
   YARD_CELLS,
   addHay,
+  adoptPet,
   advance,
   animalHearts,
   animalsOf,
   animalsOut,
   buy,
+  canBuild,
   canCook,
   catchFish,
   cellOf,
@@ -37,6 +47,7 @@ import {
   clockText,
   cook,
   dateText,
+  dishesFor,
   eat,
   findPath,
   fishNow,
@@ -48,12 +59,17 @@ import {
   isItem,
   itemOf,
   make,
+  maxEnergy,
   milk,
   newGame,
+  nextPlan,
   npcSpot,
+  orderHouse,
   packBackup,
   perform,
   pet,
+  petDue,
+  petHearts,
   readBackup,
   recipesFor,
   restore,
@@ -62,6 +78,7 @@ import {
   shopStock,
   sleep,
   standCells,
+  strokePet,
   talk,
   thingAt,
   toBin,
@@ -108,7 +125,10 @@ test("the same seed makes the same farm, and a new farm is as the rules say", ()
   assert.equal(dateText(g.day), "Spring 1");
   assert.deepEqual([g.px, g.py], [...HOME]);
   assert.ok(has(g.bag, "radish_seed") > 0);
-  for (const key of Object.keys(g.tiles)) assert.equal(WORLD.ground[Number(key)], GRASS, "things stand on grass only");
+  for (const [key, thing] of Object.entries(g.tiles)) {
+    const ground = WORLD.ground[Number(key)];
+    assert.ok(ground === GRASS || (ground === STONE && thing.k === "rock"), "things stand on grass, and rocks on the quarry floor too");
+  }
 });
 
 test("every place that can be used, and every villager's spot, can be walked to from the door", () => {
@@ -480,10 +500,13 @@ test("a year of nights keeps the farm in order", () => {
     sleep(g, false);
     let forage = 0;
     for (const [key, thing] of Object.entries(g.tiles)) {
-      assert.equal(WORLD.ground[Number(key)], GRASS);
+      const ground = WORLD.ground[Number(key)];
+      assert.ok(ground === GRASS || (ground === STONE && thing.k === "rock"));
       if (thing.k === "forage") forage++;
     }
     assert.ok(forage <= 8);
+    assert.ok(QUARRY_CELLS.filter((c) => g.tiles[c]).length <= 22, "the quarry does not fill up");
+    assert.ok(findPath(g, HOME[0], HOME[1], [cellOf(37, 36)]), "the quarry can still be reached");
     assert.ok(findPath(g, HOME[0], HOME[1], [cellOf(37, 7)]), "the shop can still be reached");
   }
   assert.equal(dateText(g.day), "Spring 1");
@@ -906,4 +929,243 @@ test("what is not a backup is refused, and what is in one is checked", () => {
   assert.equal(rich?.game.energy, MAX_ENERGY);
   assert.deepEqual(rich?.game.bag, { radish: 3 });
   assert.equal(rich?.saved, null);
+});
+
+/** The cells of the quarry that hold a rock. */
+function quarryRocks(g: Game): number[] {
+  return QUARRY_CELLS.filter((c) => g.tiles[c]?.k === "rock");
+}
+/** Swings the pick at a rock until it breaks, and says what it gave. */
+function breakRock(g: Game, c: number): Record<string, number> {
+  const got: Record<string, number> = {};
+  for (let swings = 0; g.tiles[c] && swings < 9; swings++) {
+    g.energy = MAX_ENERGY;
+    const result = perform(g, "mine", "", xOf(c), yOf(c));
+    assert.ok(result.ok);
+    for (const [id, n] of result.gain ?? []) got[id] = (got[id] ?? 0) + n;
+  }
+  assert.equal(g.tiles[c], undefined, "a rock breaks in the end");
+  return got;
+}
+
+test("a lane runs south through the meadow to an old quarry, where rock lies and nothing can be dug", () => {
+  assert.ok(QUARRY_CELLS.length > 90);
+  for (let y = 9; y <= 35; y++) assert.equal(WORLD.ground[cellOf(37, y)], PATH, `the lane at row ${y}`);
+  for (const seed of [1, 2, 3, 99]) {
+    const g = newGame(seed);
+    const rocks = quarryRocks(g);
+    assert.ok(rocks.length >= 12 && rocks.length <= 18, `${rocks.length} rocks`);
+    assert.ok(findPath(g, HOME[0], HOME[1], [cellOf(37, 36)]), "the way in is open");
+    assert.equal(g.tiles[cellOf(37, 36)], undefined);
+    assert.equal(g.tiles[cellOf(38, 37)], undefined);
+    const bare = QUARRY_CELLS.find((c) => !g.tiles[c]) ?? 0;
+    assert.equal(intentAt(g, "hoe", xOf(bare), yOf(bare)), "walk");
+    assert.equal(intentAt(g, "sprinkler", xOf(bare), yOf(bare)), "walk");
+    assert.equal(intentAt(g, "", xOf(rocks[0] ?? 0), yOf(rocks[0] ?? 0)), "mine");
+  }
+  for (const ore of ORES) assert.equal(itemOf(ore).kind, "material");
+});
+
+test("a quarry rock gives more stone than a field stone, or ore, or quartz, and more rock comes down each night", () => {
+  const g = newGame(3);
+  const c = QUARRY_CELLS.find((cell) => !g.tiles[cell]) ?? 0;
+  g.tiles[c] = { k: "rock", hp: 2 };
+  const plain = breakRock(g, c);
+  assert.ok((plain.stone ?? 0) >= 2 && (plain.stone ?? 0) <= 4);
+  assert.equal(g.stats.quarried, 1);
+  g.tiles[c] = { k: "rock", hp: 3, ore: "copper" };
+  const copper = breakRock(g, c);
+  assert.ok((copper.copper ?? 0) >= 1 && (copper.copper ?? 0) <= 2);
+  assert.equal(copper.stone, 1);
+  g.tiles[c] = { k: "rock", hp: 5, ore: "quartz" };
+  assert.deepEqual(breakRock(g, c), { quartz: 1 });
+  assert.equal(g.stats.quarried, 3);
+  assert.equal(g.stats.mined, 3);
+  // a stone in the field is still a field stone
+  const [x, y] = field(g);
+  g.tiles[cellOf(x, y)] = { k: "rock", hp: 2 };
+  const stone = breakRock(g, cellOf(x, y));
+  assert.ok((stone.stone ?? 0) >= 1 && (stone.stone ?? 0) <= 3);
+  assert.equal(g.stats.quarried, 3);
+  assert.equal(g.stats.mined, 4);
+  assert.equal(claimGoals(g).some((goal) => goal.id === "quarry"), false);
+  g.stats.quarried = 10;
+  assert.ok(claimGoals(g).some((goal) => goal.id === "quarry"));
+
+  for (const cell of quarryRocks(g)) delete g.tiles[cell];
+  const kinds = new Set<string>();
+  let before = 0;
+  for (let night = 0; night < 30; night++) {
+    sleep(g, false);
+    const rocks = quarryRocks(g);
+    assert.ok(rocks.length <= 22);
+    if (before < 22) assert.ok(rocks.length > before, "more rock each night until it is full");
+    before = rocks.length;
+    for (const cell of rocks) {
+      const thing = g.tiles[cell];
+      if (thing?.k === "rock") kinds.add(thing.ore ?? "stone");
+    }
+    if (night % 6 === 5) {
+      for (const cell of rocks) delete g.tiles[cell];
+      before = 0;
+    }
+  }
+  assert.ok(kinds.has("stone") && kinds.has("copper") && kinds.has("iron"), [...kinds].join(" "));
+});
+
+test("the quarry and the pet leave the run of luck alone: the same farm has the same weather with them", () => {
+  const plain = newGame(21);
+  const busy = newGame(21);
+  adoptPet(busy, "dog", "Moss");
+  if (busy.pet) busy.pet.love = 100;
+  for (const cell of quarryRocks(busy)) delete busy.tiles[cell];
+  for (let night = 0; night < 40; night++) {
+    assert.equal(sleep(plain, false).weather, sleep(busy, false).weather, `night ${night}`);
+    assert.equal(plain.rng, busy.rng);
+  }
+});
+
+test("the carpenter builds on to the farmhouse overnight: a kitchen that cooks more, then an upstairs to sleep better in", () => {
+  const g = newGame(2);
+  assert.equal(g.house, 0);
+  assert.equal(maxEnergy(g), MAX_ENERGY);
+  const kitchen = nextPlan(g);
+  assert.equal(kitchen, HOUSE_PLANS[0]);
+  assert.ok(kitchen);
+  assert.equal(canBuild(g, kitchen), false);
+  assert.equal(orderHouse(g).ok, false);
+  const plain = dishesFor(g).length;
+  assert.ok(plain < DISHES.length);
+  g.bag.blackberry = 2;
+  g.bag.milk = 1;
+  assert.equal(cook(g, "blackberry_fool").ok, false, "a dish for the range wants the kitchen");
+  assert.equal(has(g.bag, "milk"), 1);
+
+  g.coins = kitchen.coins + 10;
+  Object.assign(g.bag, kitchen.needs);
+  assert.ok(canBuild(g, kitchen));
+  assert.ok(orderHouse(g).ok);
+  assert.equal(g.coins, 10);
+  for (const id of Object.keys(kitchen.needs)) assert.equal(has(g.bag, id), 0);
+  assert.equal(g.house, 0, "it is not built until the night is over");
+  assert.equal(g.building, true);
+  assert.equal(orderHouse(g).ok, false, "one thing at a time");
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(g))), g);
+  const morning = sleep(g, false);
+  assert.equal(morning.built, 1);
+  assert.equal(g.house, 1);
+  assert.equal(g.building, false);
+  assert.equal(dishesFor(g).length, DISHES.length);
+  assert.ok(cook(g, "blackberry_fool").ok);
+  assert.ok(claimGoals(g).some((goal) => goal.id === "kitchen"));
+  assert.equal(sleep(g, false).built, 0);
+  assert.equal(maxEnergy(g), MAX_ENERGY, "the kitchen does not change the bed");
+
+  const upstairs = nextPlan(g);
+  assert.equal(upstairs, HOUSE_PLANS[1]);
+  assert.ok(upstairs);
+  g.coins = upstairs.coins;
+  Object.assign(g.bag, upstairs.needs);
+  assert.ok(orderHouse(g).ok);
+  assert.equal(sleep(g, false).built, 2);
+  assert.equal(maxEnergy(g), BIG_ENERGY);
+  assert.equal(g.energy, BIG_ENERGY);
+  assert.ok(claimGoals(g).some((goal) => goal.id === "upstairs"));
+  assert.equal(nextPlan(g), null);
+  assert.equal(orderHouse(g).ok, false);
+  g.energy = BIG_ENERGY - 5;
+  g.bag.radish = 1;
+  assert.ok(eat(g, "radish").ok);
+  assert.equal(g.energy, BIG_ENERGY);
+  advance(g, LATE);
+  sleep(g, true);
+  assert.equal(g.energy, BIG_ENERGY / 2);
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(g))), g);
+  assert.equal(restore({ ...JSON.parse(JSON.stringify(g)), house: 9, building: true })?.house, HOUSE_PLANS.length);
+  assert.equal(restore({ ...JSON.parse(JSON.stringify(g)), house: 9, building: true })?.building, false);
+  for (const plan of HOUSE_PLANS) for (const id of Object.keys(plan.needs)) assert.ok(isItem(id), id);
+});
+
+test("a puppy or a kitten comes to stay, grows fond with a fuss a day, and brings things in the morning", () => {
+  const g = newGame(8);
+  assert.equal(petDue(g), false, "not on the first morning");
+  for (let day = 0; day < PET_DAY; day++) sleep(g, false);
+  assert.equal(petDue(g), true);
+  assert.equal(strokePet(g).ok, false);
+  assert.equal(adoptPet(g, "dog", "Rex").ok, false, "a name from the list");
+  assert.ok(adoptPet(g, "dog", PET_NAMES.dog[0] ?? "").ok);
+  assert.equal(petDue(g), false);
+  assert.equal(adoptPet(g, "cat", PET_NAMES.cat[0] ?? "").ok, false, "one is company enough");
+  const dog = g.pet;
+  assert.ok(dog);
+  assert.equal(dog.kind, "dog");
+  const fond = dog.love;
+  assert.ok(strokePet(g).ok);
+  assert.ok(dog.love > fond);
+  assert.equal(strokePet(g).ok, false, "one fuss a day counts");
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(g))), g);
+  sleep(g, false);
+  assert.equal(dog.petted, false);
+  assert.ok(strokePet(g).ok);
+  assert.equal(claimGoals(g).some((goal) => goal.id === "pet"), false);
+  dog.love = 80;
+  assert.equal(petHearts(dog), 4);
+  assert.ok(claimGoals(g).some((goal) => goal.id === "pet"));
+
+  const brings = (kind: "dog" | "cat", love: number): Record<string, number> => {
+    const farm = newGame(31);
+    adoptPet(farm, kind, PET_NAMES[kind][1] ?? "");
+    const brought: Record<string, number> = {};
+    for (let night = 0; night < 120; night++) {
+      if (farm.pet) farm.pet.love = love;
+      const before = { ...farm.bag };
+      const found = sleep(farm, false).found;
+      if (!found) continue;
+      brought[found[0]] = (brought[found[0]] ?? 0) + 1;
+      assert.equal(has(farm.bag, found[0]), has(before, found[0]) + found[1], "what it brings is in the bag");
+    }
+    return brought;
+  };
+  const total = (brought: Record<string, number>): number => Object.values(brought).reduce((sum, n) => sum + n, 0);
+  const cat = brings("cat", 100);
+  assert.deepEqual(Object.keys(cat).sort(), ["minnow", "perch"]);
+  const fondDog = brings("dog", 100);
+  for (const id of Object.keys(fondDog)) assert.ok(itemOf(id).kind === "forage" || id === "wood" || id === "stone", id);
+  assert.ok(total(fondDog) > 35 && total(fondDog) < 85, `a fond dog brings something about half the time: ${total(fondDog)}`);
+  assert.ok(total(brings("dog", 0)) < 25, "one that hardly knows the farmer seldom does");
+  assert.equal(sleep(newGame(31), false).found, null);
+});
+
+test("a farm saved before the quarry, the bigger house and the pet comes back with a full quarry, the old house and no pet", () => {
+  const g = newGame(4);
+  const old = JSON.parse(JSON.stringify(g)) as Record<string, unknown>;
+  delete old.house;
+  delete old.building;
+  delete old.pet;
+  delete (old.stats as Record<string, unknown>).quarried;
+  const tiles = old.tiles as Record<string, unknown>;
+  for (const c of QUARRY_CELLS) delete tiles[c];
+  // a tree where the lane now runs, and one beside it
+  tiles[cellOf(37, 25)] = { k: "tree", hp: 4, age: 5 };
+  tiles[cellOf(40, 25)] = { k: "tree", hp: 4, age: 5 };
+  const back = restore(old);
+  assert.ok(back);
+  assert.equal(back.house, 0);
+  assert.equal(back.building, false);
+  assert.equal(back.pet, null);
+  assert.equal(back.stats.quarried, 0);
+  assert.equal(back.rng, g.rng);
+  assert.equal(back.tiles[cellOf(37, 25)], undefined, "what stood on the lane is gone");
+  assert.equal(back.tiles[cellOf(40, 25)]?.k, "tree");
+  assert.ok(quarryRocks(back).length >= 12);
+  assert.ok(findPath(back, HOME[0], HOME[1], [cellOf(37, 36)]));
+  // a quarry that was worked bare is not filled again by loading the farm
+  const worked = JSON.parse(JSON.stringify(g)) as Record<string, unknown>;
+  for (const c of QUARRY_CELLS) delete (worked.tiles as Record<string, unknown>)[c];
+  assert.equal(quarryRocks(restore(worked) ?? g).length, 0);
+  const odd = restore({ ...JSON.parse(JSON.stringify(g)), pet: { kind: "dragon", name: "Smoke" }, tiles: { [QUARRY_CELLS[5] ?? 0]: { k: "rock", hp: 2, ore: "gold" } } });
+  assert.equal(odd, null, "a rock with an ore there is not");
+  const pets = restore({ ...JSON.parse(JSON.stringify(g)), pet: { kind: "cat", name: "A very long name for a small cat", love: 999, petted: true } });
+  assert.deepEqual(pets?.pet, { kind: "cat", name: "A very long name for", love: 100, petted: true });
+  assert.equal(restore({ ...JSON.parse(JSON.stringify(g)), pet: { kind: "dragon", name: "Smoke" } })?.pet, null);
 });

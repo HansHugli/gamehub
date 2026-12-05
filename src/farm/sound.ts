@@ -41,6 +41,8 @@ export type Sound =
   | "morning"
   | "cluck"
   | "moo"
+  | "bark"
+  | "mew"
   | "cast"
   | "nibble"
   | "bite"
@@ -178,6 +180,17 @@ export const SOUNDS: Readonly<Record<Sound, readonly Part[]>> = {
     { f: 150, to: 118, d: 0.62, v: 0.26, wave: "sawtooth" },
     { f: 302, to: 236, d: 0.6, v: 0.1, wave: "triangle" },
     { d: 0.6, v: 0.06, kind: "lowpass", f: 500, swell: 0.1 },
+  ],
+  // a puppy's two yaps, and a kitten's mew
+  bark: [
+    { f: 560, to: 330, d: 0.08, v: 0.22, wave: "sawtooth" },
+    { d: 0.06, v: 0.14, kind: "bandpass", f: 1500 },
+    { f: 600, to: 340, d: 0.09, at: 0.15, v: 0.22, wave: "sawtooth" },
+    { d: 0.06, at: 0.15, v: 0.14, kind: "bandpass", f: 1500 },
+  ],
+  mew: [
+    { f: 680, to: 1040, d: 0.13, v: 0.15, wave: "triangle" },
+    { f: 1040, to: 760, d: 0.26, at: 0.12, v: 0.15, wave: "triangle" },
   ],
   cast: [
     { d: 0.2, v: 0.2, kind: "highpass", f: 1200, to: 3600, swell: 0.06 },
