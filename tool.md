@@ -1,8 +1,8 @@
 ---
 title: "Game Hub"
 source: "https://github.com/HansHugli/gamehub"
-summary: "A set of small puzzle and card games as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
-updated: "2026-12-03"
+summary: "A set of small games (puzzles, cards and a farming game) as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
+updated: "2026-12-04"
 ---
 
 # Game Hub
@@ -21,6 +21,7 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Cube Paint**: a 3D puzzle drawn with three.js; roll a cube over tiles so its faces stamp the colours each tile asks for; twenty levels, then made-up levels, each with a par, undo and a hint.
 - **Sudoku**: squares that hold an even number are tinted, so few numbers are given; small (6 by 6), gentle and tricky puzzles; notes, undo and a hint with its reason.
 - **Glimmer**: swap pieces to line up three or more across, down or diagonally; flares, stars and prisms from bigger lines, with animated combos; levels add colours and caged pieces; the game ends when no move or shuffle is left; a clock that never ends the game; a list of the best ten games with score, level, time and day.
+- **Mossbank Farm**: a farming game on one map, seen from above and drawn as pixel art in code; tap to walk, dig, plant, water and pick; twelve crops over four seasons of fourteen days; trees, rocks and weeds to clear for wood, stone and fibre; a shipping bin, a village shop, a workbench that makes sprinklers; energy, food, sleep, rain and snow; three villagers with their own hours, who warm to talk and presents; eleven goals in a journal.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
 
 ## How to run it
@@ -46,4 +47,5 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - Saved games stay on one device and one browser; there is no sync.
 - Built for Safari on a phone; which other browsers have been tried is not checked.
 - The tests cover the rules of each game, not the screens; the screens are checked by hand.
+- Mossbank Farm has no sound, no animals, no fishing and no buildings to add; its screens were checked in Edge at a phone's size, not yet on an iPhone.
 - The repo and the site are public.

@@ -1,0 +1,1315 @@
+// Mossbank Farm: the rules, with no screen code.
+//
+// A small farm beside a village, on one map of square tiles. The farmer digs grass into soil,
+// plants seeds, waters them and picks the crop when it is ripe; trees, rocks and weeds are
+// cleared for wood, stone and fibre. A day runs from 6 in the morning to 2 at night. Tools
+// cost energy; food and sleep give it back. Sleeping ends the day: what is in the shipping
+// bin is paid for, watered crops grow a day, and the weather for the new day is drawn. A year
+// has four seasons of fourteen days, and each crop grows only in its seasons. Three villagers
+// keep their own hours and warm to the farmer through talk and gifts.
+
+export const W = 48;
+export const H = 36;
+export const SEASON_DAYS = 14;
+export const YEAR_DAYS = SEASON_DAYS * 4;
+export const SEASONS = ["Spring", "Summer", "Fall", "Winter"] as const;
+/** Minutes after midnight: the farmer wakes at 6:00 and drops at 2:00 the next night. */
+export const WAKE = 6 * 60;
+export const LATE = 26 * 60;
+export const SHOP_OPENS = 9 * 60;
+export const SHOP_CLOSES = 18 * 60;
+export const MAX_ENERGY = 100;
+export const CAN_SIZE = 20;
+export const BIG_CAN_SIZE = 40;
+/** Nights a sapling takes to become a tree. */
+export const TREE_AGE = 5;
+export const TREE_HP = 4;
+export const ROCK_HP = 2;
+export const MAX_POINTS = 500;
+export const POINTS_PER_HEART = 100;
+
+export const GRASS = 0;
+export const PATH = 1;
+export const WATER = 2;
+/** Thick trees round the edge of the map and between farm and village. Nothing passes. */
+export const WOODS = 3;
+/** Under a building, the bin, the bench or the well. */
+export const BUILT = 4;
+
+export type PlaceId = "house" | "bin" | "bench" | "shop" | "well" | "cottage1" | "cottage2";
+
+export interface Place {
+  id: PlaceId;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Where the farmer stands to use it; none for a place that is only scenery. */
+  at: readonly (readonly [number, number])[];
+}
+
+export const PLACES: readonly Place[] = [
+  { id: "house", x: 4, y: 3, w: 5, h: 4, at: [[6, 7]] },
+  { id: "bin", x: 10, y: 6, w: 1, h: 1, at: [[10, 7], [9, 6], [11, 6]] },
+  { id: "bench", x: 12, y: 6, w: 1, h: 1, at: [[12, 7], [11, 6], [13, 6]] },
+  { id: "shop", x: 35, y: 3, w: 6, h: 4, at: [[37, 7], [38, 7]] },
+  { id: "well", x: 38, y: 10, w: 1, h: 1, at: [] },
+  { id: "cottage1", x: 31, y: 15, w: 4, h: 4, at: [] },
+  { id: "cottage2", x: 41, y: 15, w: 4, h: 4, at: [] },
+];
+
+/** Where the farmer stands each morning: in front of the farmhouse door. */
+export const HOME: readonly [number, number] = [6, 7];
+
+export interface World {
+  ground: Uint8Array;
+  /** 1 where the farmer may dig: the grass of the farm. */
+  farm: Uint8Array;
+  /** 1 on the meadow south of the village, where wild things come up. */
+  wild: Uint8Array;
+  /** The index in PLACES of what stands on a tile, or -1. */
+  place: Int8Array;
+}
+
+export function cellOf(x: number, y: number): number {
+  return y * W + x;
+}
+export function xOf(cell: number): number {
+  return cell % W;
+}
+export function yOf(cell: number): number {
+  return Math.floor(cell / W);
+}
+function inside(x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < W && y < H;
+}
+
+function buildWorld(): World {
+  const ground = new Uint8Array(W * H);
+  const farm = new Uint8Array(W * H);
+  const wild = new Uint8Array(W * H);
+  const place = new Int8Array(W * H).fill(-1);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = cellOf(x, y);
+      if (x < 2 || y < 2 || x >= W - 2 || y >= H - 2) ground[c] = WOODS;
+      // the trees between farm and village, with a gap where the road goes through
+      else if ((x === 28 || x === 29) && (y < 7 || y > 9)) ground[c] = WOODS;
+      // the farm pond
+      else if (((x - 8.5) / 4.5) ** 2 + ((y - 30) / 2.6) ** 2 <= 1) ground[c] = WATER;
+    }
+  }
+  const pave = (x0: number, y0: number, x1: number, y1: number): void => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) ground[cellOf(x, y)] = PATH;
+  };
+  pave(6, 7, 6, 7); // from the farmhouse door
+  pave(6, 8, 44, 8); // the road
+  pave(33, 7, 42, 12); // the village square
+  pave(37, 13, 38, 20); // the lane to the meadow
+  pave(32, 19, 43, 19); // past the cottage doors
+  PLACES.forEach((p, index) => {
+    for (let y = p.y; y < p.y + p.h; y++) {
+      for (let x = p.x; x < p.x + p.w; x++) {
+        ground[cellOf(x, y)] = BUILT;
+        place[cellOf(x, y)] = index;
+      }
+    }
+  });
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const c = cellOf(x, y);
+      if (ground[c] !== GRASS) continue;
+      if (x <= 27 && y >= 10) farm[c] = 1;
+      if (x >= 30 && y >= 21) wild[c] = 1;
+    }
+  }
+  return { ground, farm, wild, place };
+}
+
+export const WORLD: World = buildWorld();
+const FARM_CELLS: readonly number[] = Array.from(WORLD.farm.keys()).filter((c) => WORLD.farm[c] === 1);
+const WILD_CELLS: readonly number[] = Array.from(WORLD.wild.keys()).filter((c) => WORLD.wild[c] === 1);
+
+export function placeAt(x: number, y: number): Place | null {
+  if (!inside(x, y)) return null;
+  const index = WORLD.place[cellOf(x, y)] ?? -1;
+  return index < 0 ? null : (PLACES[index] ?? null);
+}
+
+// ---------------------------------------------------------------- crops and items
+
+export interface Crop {
+  id: string;
+  name: string;
+  /** 0 spring, 1 summer, 2 fall, 3 winter. */
+  seasons: readonly number[];
+  /** Watered nights from seed to ripe. */
+  days: number;
+  /** Watered nights to ripen again after a picking; 0 for a crop that is picked once. */
+  regrow: number;
+  /** What a seed costs. */
+  seed: number;
+  sell: number;
+  energy: number;
+}
+
+export const CROP_LIST: readonly Crop[] = [
+  { id: "radish", name: "Radish", seasons: [0], days: 3, regrow: 0, seed: 15, sell: 35, energy: 8 },
+  { id: "potato", name: "Potato", seasons: [0], days: 5, regrow: 0, seed: 30, sell: 75, energy: 12 },
+  { id: "strawberry", name: "Strawberry", seasons: [0], days: 6, regrow: 3, seed: 60, sell: 55, energy: 10 },
+  { id: "pepper", name: "Pepper", seasons: [1], days: 4, regrow: 0, seed: 25, sell: 58, energy: 8 },
+  { id: "tomato", name: "Tomato", seasons: [1], days: 6, regrow: 3, seed: 50, sell: 45, energy: 10 },
+  { id: "melon", name: "Melon", seasons: [1], days: 9, regrow: 0, seed: 80, sell: 230, energy: 25 },
+  { id: "corn", name: "Corn", seasons: [1, 2], days: 8, regrow: 4, seed: 70, sell: 70, energy: 12 },
+  { id: "turnip", name: "Turnip", seasons: [2], days: 3, regrow: 0, seed: 18, sell: 40, energy: 8 },
+  { id: "beet", name: "Beet", seasons: [2], days: 5, regrow: 0, seed: 35, sell: 85, energy: 10 },
+  { id: "pumpkin", name: "Pumpkin", seasons: [2], days: 9, regrow: 0, seed: 90, sell: 260, energy: 25 },
+  { id: "leek", name: "Leek", seasons: [3], days: 4, regrow: 0, seed: 25, sell: 58, energy: 8 },
+  { id: "kale", name: "Kale", seasons: [3], days: 6, regrow: 0, seed: 40, sell: 100, energy: 12 },
+];
+
+export type ItemKind = "seed" | "gear" | "crop" | "forage" | "material" | "upgrade";
+
+export interface Item {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  sell: number;
+  /** Energy from eating one; 0 for what cannot be eaten. */
+  energy: number;
+  /** For a seed, the crop it grows. */
+  crop?: string;
+}
+
+/** What comes up wild, by season. */
+export const FORAGE: readonly (readonly string[])[] = [
+  ["wild_onion", "bluebell"],
+  ["blackberry", "chamomile"],
+  ["mushroom", "hazelnut"],
+  ["rosehip", "pinecone"],
+];
+
+const OTHER_ITEMS: readonly Item[] = [
+  { id: "wild_onion", name: "Wild onion", kind: "forage", sell: 22, energy: 10 },
+  { id: "bluebell", name: "Bluebell", kind: "forage", sell: 28, energy: 0 },
+  { id: "blackberry", name: "Blackberry", kind: "forage", sell: 25, energy: 12 },
+  { id: "chamomile", name: "Chamomile", kind: "forage", sell: 30, energy: 0 },
+  { id: "mushroom", name: "Field mushroom", kind: "forage", sell: 35, energy: 14 },
+  { id: "hazelnut", name: "Hazelnut", kind: "forage", sell: 30, energy: 10 },
+  { id: "rosehip", name: "Rosehip", kind: "forage", sell: 30, energy: 8 },
+  { id: "pinecone", name: "Pine cone", kind: "forage", sell: 20, energy: 0 },
+  { id: "wood", name: "Wood", kind: "material", sell: 4, energy: 0 },
+  { id: "stone", name: "Stone", kind: "material", sell: 4, energy: 0 },
+  { id: "fibre", name: "Fibre", kind: "material", sell: 2, energy: 0 },
+  { id: "sprinkler", name: "Sprinkler", kind: "gear", sell: 60, energy: 0 },
+  { id: "sprinkler2", name: "Tall sprinkler", kind: "gear", sell: 200, energy: 0 },
+  { id: "bigcan", name: "Big watering can", kind: "upgrade", sell: 0, energy: 0 },
+];
+
+const CROPS = new Map<string, Crop>(CROP_LIST.map((crop) => [crop.id, crop]));
+const ITEMS = new Map<string, Item>();
+for (const crop of CROP_LIST) {
+  ITEMS.set(`${crop.id}_seed`, { id: `${crop.id}_seed`, name: `${crop.name} seeds`, kind: "seed", sell: Math.floor(crop.seed / 2), energy: 0, crop: crop.id });
+  ITEMS.set(crop.id, { id: crop.id, name: crop.name, kind: "crop", sell: crop.sell, energy: crop.energy });
+}
+for (const item of OTHER_ITEMS) ITEMS.set(item.id, item);
+
+export function isItem(id: string): boolean {
+  return ITEMS.has(id);
+}
+export function itemOf(id: string): Item {
+  const item = ITEMS.get(id);
+  if (!item) throw new Error(`No such item: ${id}`);
+  return item;
+}
+export function cropOf(id: string): Crop {
+  const crop = CROPS.get(id);
+  if (!crop) throw new Error(`No such crop: ${id}`);
+  return crop;
+}
+export function sellPrice(id: string): number {
+  return itemOf(id).sell;
+}
+
+/** What the workbench makes, and from what. */
+export interface Recipe {
+  makes: string;
+  needs: Readonly<Record<string, number>>;
+}
+export const RECIPES: readonly Recipe[] = [
+  { makes: "sprinkler", needs: { stone: 8, wood: 4 } },
+  { makes: "sprinkler2", needs: { stone: 20, wood: 12, fibre: 10 } },
+];
+/** How far a sprinkler waters: the tiles round it, or two tiles out for a tall one. */
+export function reachOf(item: string): number {
+  return item === "sprinkler2" ? 2 : 1;
+}
+
+// ---------------------------------------------------------------- the game
+
+export interface Tree {
+  k: "tree";
+  hp: number;
+  /** Nights grown; a sapling until TREE_AGE. */
+  age: number;
+}
+export interface Rock {
+  k: "rock";
+  hp: number;
+}
+export interface Weed {
+  k: "weed";
+}
+export interface Growing {
+  id: string;
+  /** Watered nights so far. */
+  grown: number;
+}
+export interface Soil {
+  k: "soil";
+  wet: boolean;
+  crop: Growing | null;
+}
+export interface Sprinkler {
+  k: "sprinkler";
+  /** The item it was placed from, and comes back as. */
+  item: string;
+}
+export interface Wild {
+  k: "forage";
+  item: string;
+}
+export type Thing = Tree | Rock | Weed | Soil | Sprinkler | Wild;
+
+export type Weather = "sun" | "rain";
+
+export interface Friend {
+  points: number;
+  talked: boolean;
+  gifted: boolean;
+  /** How many heart presents have been handed over. */
+  rewards: number;
+}
+
+export interface Stats {
+  tilled: number;
+  planted: number;
+  harvested: number;
+  chopped: number;
+  mined: number;
+  gathered: number;
+  sprinklers: number;
+  gifts: number;
+  earned: number;
+  /** Sold, by the bin or at the shop, by item. */
+  shipped: Record<string, number>;
+}
+
+export interface Game {
+  v: 1;
+  rng: number;
+  /** Days since the start; day 0 is the first of spring, year 1. */
+  day: number;
+  minutes: number;
+  weather: Weather;
+  coins: number;
+  energy: number;
+  /** Water in the can. */
+  water: number;
+  canSize: number;
+  px: number;
+  py: number;
+  bag: Record<string, number>;
+  bin: Record<string, number>;
+  /** What is on the ground, by cell. */
+  tiles: Record<number, Thing>;
+  friends: Record<string, Friend>;
+  stats: Stats;
+  /** Goals reached, by id. */
+  goals: string[];
+}
+
+function rnd(g: Game): number {
+  g.rng = (g.rng + 0x6d2b79f5) >>> 0;
+  let t = g.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function seasonOf(day: number): number {
+  return Math.floor(day / SEASON_DAYS) % 4;
+}
+export function yearOf(day: number): number {
+  return Math.floor(day / YEAR_DAYS) + 1;
+}
+export function dayOfSeason(day: number): number {
+  return (day % SEASON_DAYS) + 1;
+}
+export function dateText(day: number): string {
+  return `${SEASONS[seasonOf(day)]} ${dayOfSeason(day)}`;
+}
+export function clockText(minutes: number): string {
+  const hour = Math.floor(minutes / 60) % 24;
+  const minute = Math.floor(minutes % 60);
+  const shown = hour % 12 === 0 ? 12 : hour % 12;
+  return `${shown}:${String(minute - (minute % 10)).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+}
+
+export function has(bag: Record<string, number>, id: string): number {
+  return bag[id] ?? 0;
+}
+function add(bag: Record<string, number>, id: string, n: number): void {
+  const left = has(bag, id) + n;
+  if (left > 0) bag[id] = left;
+  else delete bag[id];
+}
+
+export function thingAt(g: Game, x: number, y: number): Thing | null {
+  return inside(x, y) ? (g.tiles[cellOf(x, y)] ?? null) : null;
+}
+export function isRipe(soil: Soil): boolean {
+  return soil.crop !== null && soil.crop.grown >= cropOf(soil.crop.id).days;
+}
+
+export function newGame(seed: number): Game {
+  const g: Game = {
+    v: 1,
+    rng: seed >>> 0,
+    day: 0,
+    minutes: WAKE,
+    weather: "sun",
+    coins: 200,
+    energy: MAX_ENERGY,
+    water: CAN_SIZE,
+    canSize: CAN_SIZE,
+    px: HOME[0],
+    py: HOME[1],
+    bag: { radish_seed: 10, potato_seed: 3 },
+    bin: {},
+    tiles: {},
+    friends: {},
+    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, gathered: 0, sprinklers: 0, gifts: 0, earned: 0, shipped: {} },
+    goals: [],
+  };
+  for (const npc of NPCS) g.friends[npc.id] = { points: 0, talked: false, gifted: false, rewards: 0 };
+  // The farm has gone wild, but for a patch by the house that was kept clear
+  for (const c of FARM_CELLS) {
+    const x = xOf(c);
+    const y = yOf(c);
+    const r = rnd(g);
+    if (x >= 3 && x <= 14 && y <= 16) {
+      if (r < 0.05) g.tiles[c] = { k: "weed" };
+    } else if (r < 0.05) g.tiles[c] = { k: "tree", hp: TREE_HP, age: TREE_AGE };
+    else if (r < 0.11) g.tiles[c] = { k: "rock", hp: ROCK_HP };
+    else if (r < 0.23) g.tiles[c] = { k: "weed" };
+  }
+  for (const c of WILD_CELLS) {
+    const r = rnd(g);
+    if (r < 0.2) g.tiles[c] = { k: "tree", hp: TREE_HP, age: TREE_AGE };
+    else if (r < 0.23) g.tiles[c] = { k: "rock", hp: ROCK_HP };
+    else if (r < 0.31) g.tiles[c] = { k: "weed" };
+  }
+  for (let n = 0; n < 4; n++) sprout(g, WILD_CELLS, 0);
+  return g;
+}
+
+/** A random bare cell of a zone, or -1 when a few tries find none. */
+function freeCell(g: Game, zone: readonly number[]): number {
+  for (let tries = 0; tries < 30; tries++) {
+    const c = zone[Math.floor(rnd(g) * zone.length)];
+    if (c !== undefined && !g.tiles[c] && c !== cellOf(g.px, g.py)) return c;
+  }
+  return -1;
+}
+function sprout(g: Game, zone: readonly number[], season: number): boolean {
+  const c = freeCell(g, zone);
+  const kinds = FORAGE[season] ?? [];
+  const item = kinds[Math.floor(rnd(g) * kinds.length)];
+  if (c < 0 || item === undefined) return false;
+  g.tiles[c] = { k: "forage", item };
+  return true;
+}
+
+// ---------------------------------------------------------------- getting about
+
+const DIRS: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [1, 0],
+  [-1, 0],
+  [0, -1],
+];
+
+/** Grass and paths can be walked, and so can soil, crops, weeds and wild things. */
+export function walkable(g: Game, x: number, y: number): boolean {
+  if (!inside(x, y)) return false;
+  const c = cellOf(x, y);
+  const ground = WORLD.ground[c];
+  if (ground !== GRASS && ground !== PATH) return false;
+  const thing = g.tiles[c];
+  return !thing || (thing.k !== "tree" && thing.k !== "rock" && thing.k !== "sprinkler");
+}
+
+/**
+ * The shortest way from a cell to any of the goal cells, as the cells to step through;
+ * empty when already there, null when there is no way.
+ */
+export function findPath(g: Game, fromX: number, fromY: number, goals: readonly number[]): number[] | null {
+  if (!goals.length) return null;
+  const goal = new Set(goals);
+  const start = cellOf(fromX, fromY);
+  if (goal.has(start)) return [];
+  const from = new Int32Array(W * H).fill(-1);
+  from[start] = start;
+  const queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const c = queue[head] ?? 0;
+    for (const [dx, dy] of DIRS) {
+      const nx = xOf(c) + dx;
+      const ny = yOf(c) + dy;
+      if (!walkable(g, nx, ny)) continue;
+      const n = cellOf(nx, ny);
+      if (from[n] !== -1) continue;
+      from[n] = c;
+      if (goal.has(n)) {
+        const path: number[] = [];
+        for (let at = n; at !== start; at = from[at] ?? start) path.push(at);
+        return path.reverse();
+      }
+      queue.push(n);
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- what a tap means
+
+/**
+ * What the farmer would do at a tile. "walk" is going there; "none" is a tile with nothing
+ * to do and no way onto it. The axe, pick and scythe are always at hand, so a tree, a rock
+ * or weeds are cleared whatever is held.
+ */
+export type Intent =
+  | "none"
+  | "walk"
+  | "till"
+  | "water"
+  | "refill"
+  | "plant"
+  | "harvest"
+  | "gather"
+  | "chop"
+  | "mine"
+  | "cut"
+  | "place"
+  | "lift"
+  | "bed"
+  | "bin"
+  | "bench"
+  | "shop";
+
+/** What is held: "" for empty hands, "hoe", "can", or the id of an item in the bag. */
+export type Held = string;
+
+function isSeed(held: Held): boolean {
+  return ITEMS.get(held)?.kind === "seed";
+}
+function isGear(held: Held): boolean {
+  return ITEMS.get(held)?.kind === "gear";
+}
+
+export function intentAt(g: Game, held: Held, x: number, y: number): Intent {
+  if (!inside(x, y)) return "none";
+  const place = placeAt(x, y);
+  if (place) {
+    if (place.id === "house") return "bed";
+    if (place.id === "bin" || place.id === "bench" || place.id === "shop") return place.id;
+    return "none";
+  }
+  const c = cellOf(x, y);
+  const ground = WORLD.ground[c];
+  const thing = g.tiles[c];
+  if (thing) {
+    switch (thing.k) {
+      case "forage":
+        return "gather";
+      case "tree":
+        return "chop";
+      case "rock":
+        return "mine";
+      case "weed":
+        return "cut";
+      case "sprinkler":
+        return held === "" ? "lift" : "none";
+      case "soil":
+        if (isRipe(thing)) return "harvest";
+        if (held === "can" && !thing.wet) return "water";
+        if (isSeed(held) && !thing.crop) return "plant";
+        if (isGear(held) && !thing.crop) return "place";
+        return "walk";
+    }
+  }
+  if (ground === WATER) return held === "can" ? "refill" : "none";
+  if (ground === GRASS) {
+    if (WORLD.farm[c] === 1 && held === "hoe") return "till";
+    if (WORLD.farm[c] === 1 && isGear(held)) return "place";
+    return "walk";
+  }
+  return ground === PATH ? "walk" : "none";
+}
+
+/** The cells the farmer may stand on to do something at a tile. */
+export function standCells(g: Game, intent: Intent, x: number, y: number): number[] {
+  if (intent === "none") return [];
+  if (intent === "walk") return walkable(g, x, y) ? [cellOf(x, y)] : [];
+  if (intent === "bed" || intent === "bin" || intent === "bench" || intent === "shop") {
+    return (placeAt(x, y)?.at ?? []).filter(([ax, ay]) => walkable(g, ax, ay)).map(([ax, ay]) => cellOf(ax, ay));
+  }
+  if (intent === "refill") return shoreOf(g, x, y);
+  const cells: number[] = [];
+  // Standing on the tile itself will do, except where something solid is about to be put down
+  if (intent !== "place" && walkable(g, x, y)) cells.push(cellOf(x, y));
+  for (const [dx, dy] of DIRS) if (walkable(g, x + dx, y + dy)) cells.push(cellOf(x + dx, y + dy));
+  return cells;
+}
+
+/** Every cell on the bank of the water a tile belongs to: a tap in the middle of the pond means its edge. */
+function shoreOf(g: Game, x: number, y: number): number[] {
+  const seen = new Set<number>([cellOf(x, y)]);
+  const shore = new Set<number>();
+  const water = [cellOf(x, y)];
+  for (let head = 0; head < water.length; head++) {
+    const c = water[head] ?? 0;
+    for (const [dx, dy] of DIRS) {
+      const nx = xOf(c) + dx;
+      const ny = yOf(c) + dy;
+      if (!inside(nx, ny) || seen.has(cellOf(nx, ny))) continue;
+      seen.add(cellOf(nx, ny));
+      if (WORLD.ground[cellOf(nx, ny)] === WATER) water.push(cellOf(nx, ny));
+      else if (walkable(g, nx, ny)) shore.add(cellOf(nx, ny));
+    }
+  }
+  return [...shore];
+}
+
+export const ENERGY_COST: Readonly<Partial<Record<Intent, number>>> = { till: 2, water: 1, chop: 2, mine: 2, cut: 1 };
+
+export interface Result {
+  ok: boolean;
+  /** Why not, or a word about what happened. */
+  msg?: string;
+  /** What went into the bag. */
+  gain?: [string, number][];
+}
+
+function fail(msg: string): Result {
+  return { ok: false, msg };
+}
+
+/** Does what intentAt named. The screen brings the farmer next to the tile first. */
+export function perform(g: Game, intent: Intent, held: Held, x: number, y: number): Result {
+  if (intentAt(g, held, x, y) !== intent) return fail("");
+  const cost = ENERGY_COST[intent] ?? 0;
+  if (g.energy < cost) return fail("Too tired. Eat something, or go to bed.");
+  const c = cellOf(x, y);
+  const thing = g.tiles[c];
+  const gain: [string, number][] = [];
+  const take = (id: string, n: number): void => {
+    add(g.bag, id, n);
+    gain.push([id, n]);
+  };
+  switch (intent) {
+    case "till":
+      g.tiles[c] = { k: "soil", wet: g.weather === "rain", crop: null };
+      g.stats.tilled++;
+      break;
+    case "water":
+      if (thing?.k !== "soil") return fail("");
+      if (g.water <= 0) return fail("The can is empty. Fill it at the pond.");
+      thing.wet = true;
+      g.water--;
+      break;
+    case "refill":
+      if (g.water >= g.canSize) return fail("The can is full.");
+      g.water = g.canSize;
+      break;
+    case "plant": {
+      if (thing?.k !== "soil") return fail("");
+      const crop = cropOf(itemOf(held).crop ?? "");
+      if (has(g.bag, held) < 1) return fail("No seeds left.");
+      if (!crop.seasons.includes(seasonOf(g.day))) {
+        return fail(`${crop.name} grows in ${crop.seasons.map((s) => (SEASONS[s] ?? "").toLowerCase()).join(" and ")}.`);
+      }
+      add(g.bag, held, -1);
+      thing.crop = { id: crop.id, grown: 0 };
+      g.stats.planted++;
+      break;
+    }
+    case "harvest": {
+      if (thing?.k !== "soil" || !thing.crop) return fail("");
+      const crop = cropOf(thing.crop.id);
+      take(crop.id, crop.sell < 150 && rnd(g) < 0.12 ? 2 : 1);
+      thing.crop = crop.regrow > 0 ? { id: crop.id, grown: crop.days - crop.regrow } : null;
+      g.stats.harvested++;
+      break;
+    }
+    case "gather":
+      if (thing?.k !== "forage") return fail("");
+      take(thing.item, 1);
+      delete g.tiles[c];
+      g.stats.gathered++;
+      break;
+    case "chop":
+      if (thing?.k !== "tree") return fail("");
+      if (--thing.hp <= 0) {
+        if (thing.age >= TREE_AGE) take("wood", 3 + Math.floor(rnd(g) * 3));
+        delete g.tiles[c];
+        g.stats.chopped++;
+      }
+      break;
+    case "mine":
+      if (thing?.k !== "rock") return fail("");
+      if (--thing.hp <= 0) {
+        take("stone", 1 + Math.floor(rnd(g) * 3));
+        delete g.tiles[c];
+        g.stats.mined++;
+      }
+      break;
+    case "cut":
+      take("fibre", rnd(g) < 0.4 ? 2 : 1);
+      delete g.tiles[c];
+      break;
+    case "place":
+      if (has(g.bag, held) < 1) return fail("None left.");
+      add(g.bag, held, -1);
+      g.tiles[c] = { k: "sprinkler", item: held };
+      g.stats.sprinklers++;
+      break;
+    case "lift":
+      if (thing?.k !== "sprinkler") return fail("");
+      take(thing.item, 1);
+      delete g.tiles[c];
+      break;
+    default:
+      return fail("");
+  }
+  g.energy -= cost;
+  return gain.length ? { ok: true, gain } : { ok: true };
+}
+
+export function eat(g: Game, id: string): Result {
+  const item = ITEMS.get(id);
+  if (!item || item.energy <= 0 || has(g.bag, id) < 1) return fail("That is not food.");
+  if (g.energy >= MAX_ENERGY) return fail("You are not hungry.");
+  add(g.bag, id, -1);
+  g.energy = Math.min(MAX_ENERGY, g.energy + item.energy);
+  return { ok: true };
+}
+
+/** Moves the clock on. True when it is 2 at night and the farmer drops where they stand. */
+export function advance(g: Game, minutes: number): boolean {
+  g.minutes = Math.min(LATE, g.minutes + minutes);
+  return g.minutes >= LATE;
+}
+
+// ---------------------------------------------------------------- buying, selling, making
+
+export function shopOpen(g: Game): boolean {
+  return g.minutes >= SHOP_OPENS && g.minutes < SHOP_CLOSES;
+}
+
+export interface Offer {
+  id: string;
+  price: number;
+}
+
+/** What the shop has today: seeds for the season, a sprinkler, and the big can until it is bought. */
+export function shopStock(g: Game): Offer[] {
+  const season = seasonOf(g.day);
+  const offers: Offer[] = CROP_LIST.filter((crop) => crop.seasons.includes(season)).map((crop) => ({ id: `${crop.id}_seed`, price: crop.seed }));
+  offers.push({ id: "sprinkler", price: 300 });
+  if (g.canSize < BIG_CAN_SIZE) offers.push({ id: "bigcan", price: 600 });
+  return offers;
+}
+
+export function buy(g: Game, id: string, n: number): Result {
+  const offer = shopStock(g).find((o) => o.id === id);
+  if (!offer || n < 1) return fail("The shop does not have that.");
+  if (!shopOpen(g)) return fail("The shop is shut.");
+  if (id === "bigcan") n = 1;
+  if (g.coins < offer.price * n) return fail("Not enough coins.");
+  g.coins -= offer.price * n;
+  if (id === "bigcan") {
+    g.canSize = BIG_CAN_SIZE;
+    g.water = BIG_CAN_SIZE;
+  } else add(g.bag, id, n);
+  return { ok: true };
+}
+
+function sold(g: Game, id: string, n: number): number {
+  const coins = sellPrice(id) * n;
+  g.coins += coins;
+  g.stats.earned += coins;
+  g.stats.shipped[id] = has(g.stats.shipped, id) + n;
+  return coins;
+}
+
+/** Sells over the counter, for the same price the bin pays overnight. */
+export function sell(g: Game, id: string, n: number): Result {
+  if (!shopOpen(g)) return fail("The shop is shut.");
+  if (n < 1 || has(g.bag, id) < n) return fail("You do not have that many.");
+  add(g.bag, id, -n);
+  sold(g, id, n);
+  return { ok: true };
+}
+
+export function toBin(g: Game, id: string, n: number): Result {
+  if (n < 1 || has(g.bag, id) < n) return fail("You do not have that many.");
+  add(g.bag, id, -n);
+  add(g.bin, id, n);
+  return { ok: true };
+}
+export function fromBin(g: Game, id: string, n: number): Result {
+  if (n < 1 || has(g.bin, id) < n) return fail("The bin does not hold that many.");
+  add(g.bin, id, -n);
+  add(g.bag, id, n);
+  return { ok: true };
+}
+export function binValue(g: Game): number {
+  return Object.entries(g.bin).reduce((sum, [id, n]) => sum + sellPrice(id) * n, 0);
+}
+
+export function canMake(g: Game, recipe: Recipe): boolean {
+  return Object.entries(recipe.needs).every(([id, n]) => has(g.bag, id) >= n);
+}
+export function make(g: Game, makes: string): Result {
+  const recipe = RECIPES.find((r) => r.makes === makes);
+  if (!recipe) return fail("No such thing to make.");
+  if (!canMake(g, recipe)) return fail("You do not have what it takes.");
+  for (const [id, n] of Object.entries(recipe.needs)) add(g.bag, id, -n);
+  add(g.bag, makes, 1);
+  return { ok: true, gain: [[makes, 1]] };
+}
+
+// ---------------------------------------------------------------- the night
+
+const RAIN_CHANCE: readonly number[] = [0.25, 0.15, 0.3, 0.12];
+
+export interface Morning {
+  /** The day that begins. */
+  day: number;
+  weather: Weather;
+  earned: number;
+  sold: [string, number][];
+  /** Crops that grew in the night. */
+  grew: number;
+  /** Crops lost to the change of season. */
+  withered: number;
+  newSeason: boolean;
+  passedOut: boolean;
+}
+
+/** Ends the day, in bed or not, and begins the next. */
+export function sleep(g: Game, passedOut: boolean): Morning {
+  const shipped: [string, number][] = [];
+  let earned = 0;
+  for (const [id, n] of Object.entries(g.bin)) {
+    earned += sold(g, id, n);
+    shipped.push([id, n]);
+  }
+  g.bin = {};
+
+  let grew = 0;
+  for (const thing of Object.values(g.tiles)) {
+    if (thing.k === "soil" && thing.crop && thing.wet && thing.crop.grown < cropOf(thing.crop.id).days) {
+      thing.crop.grown++;
+      grew++;
+    } else if (thing.k === "tree" && thing.age < TREE_AGE) {
+      thing.age++;
+      if (thing.age >= TREE_AGE) thing.hp = TREE_HP;
+    }
+  }
+
+  const before = seasonOf(g.day);
+  g.day++;
+  const season = seasonOf(g.day);
+  let withered = 0;
+  g.weather = rnd(g) < (RAIN_CHANCE[season] ?? 0) ? "rain" : "sun";
+  for (const thing of Object.values(g.tiles)) {
+    if (thing.k !== "soil") continue;
+    thing.wet = g.weather === "rain";
+    if (thing.crop && !cropOf(thing.crop.id).seasons.includes(season)) {
+      thing.crop = null;
+      withered++;
+    }
+  }
+  for (const [key, thing] of Object.entries(g.tiles)) {
+    if (thing.k !== "sprinkler") continue;
+    const reach = reachOf(thing.item);
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const near = thingAt(g, xOf(Number(key)) + dx, yOf(Number(key)) + dy);
+        if (near?.k === "soil") near.wet = true;
+      }
+    }
+  }
+  // Bare soil left dry goes back to grass, a little each night
+  for (const [key, thing] of Object.entries(g.tiles)) {
+    if (thing.k === "soil" && !thing.crop && !thing.wet && rnd(g) < 0.1) delete g.tiles[Number(key)];
+  }
+
+  g.energy = passedOut ? MAX_ENERGY / 2 : MAX_ENERGY;
+  g.minutes = WAKE;
+  g.px = HOME[0];
+  g.py = HOME[1];
+  nature(g, season);
+  for (const friend of Object.values(g.friends)) {
+    friend.talked = false;
+    friend.gifted = false;
+  }
+  return { day: g.day, weather: g.weather, earned, sold: shipped, grew, withered, newSeason: season !== before, passedOut };
+}
+
+const MAX_FORAGE = 8;
+const MAX_WILD_TREES = 45;
+
+/** Overnight, weeds creep back onto the farm, the meadow's trees seed, and wild things come up. */
+function nature(g: Game, season: number): void {
+  if (season !== 3) {
+    for (let n = 1 + Math.floor(rnd(g) * 2); n > 0; n--) {
+      const c = freeCell(g, FARM_CELLS);
+      if (c >= 0) g.tiles[c] = { k: "weed" };
+    }
+  }
+  let trees = 0;
+  let forage = 0;
+  for (const [key, thing] of Object.entries(g.tiles)) {
+    if (thing.k === "tree" && WORLD.wild[Number(key)] === 1) trees++;
+    if (thing.k !== "forage") continue;
+    if (rnd(g) < 0.35) delete g.tiles[Number(key)];
+    else forage++;
+  }
+  if (trees < MAX_WILD_TREES && rnd(g) < 0.6) {
+    const c = freeCell(g, WILD_CELLS);
+    if (c >= 0) g.tiles[c] = { k: "tree", hp: 1, age: 0 };
+  }
+  for (let n = 2 + Math.floor(rnd(g) * 2); n > 0 && forage < MAX_FORAGE; n--) if (sprout(g, WILD_CELLS, season)) forage++;
+  if (forage < MAX_FORAGE && rnd(g) < 0.3) sprout(g, FARM_CELLS, season);
+}
+
+// ---------------------------------------------------------------- the villagers
+
+export type Taste = "love" | "like" | "fine" | "dislike";
+
+export interface Npc {
+  id: string;
+  name: string;
+  about: string;
+  /** In front of their door: where they come out and go in. */
+  home: readonly [number, number];
+  /** Where they keep out of the rain. */
+  porch: readonly [number, number];
+  /** Where they go, from what minute of the day. The first entry is when they come out. */
+  plan: readonly (readonly [number, number, number])[];
+  /** When they go in for the night. */
+  until: number;
+  loves: readonly string[];
+  likes: readonly string[];
+  dislikes: readonly string[];
+  /** A present at each new heart. "@seeds" stands for seeds of the season. */
+  rewards: readonly (readonly [string, number])[];
+  /** What they say, by how well they know the farmer: under 2 hearts, 2 or 3, 4 or 5. */
+  lines: readonly [readonly string[], readonly string[], readonly string[]];
+  rain: string;
+  season: readonly [string, string, string, string];
+  says: Readonly<Record<Taste, string>>;
+}
+
+export const NPCS: readonly Npc[] = [
+  {
+    id: "tobin",
+    name: "Tobin",
+    about: "The village carpenter, retired in name only.",
+    home: [33, 19],
+    porch: [34, 19],
+    plan: [
+      [8 * 60, 34, 10],
+      [12 * 60, 36, 8],
+      [15 * 60, 40, 11],
+    ],
+    until: 19 * 60,
+    loves: ["pumpkin", "potato", "hazelnut"],
+    likes: ["wood", "corn", "mushroom", "leek", "beet"],
+    dislikes: ["bluebell", "chamomile", "fibre"],
+    rewards: [
+      ["wood", 15],
+      ["stone", 15],
+      ["sprinkler", 1],
+      ["sprinkler", 2],
+      ["sprinkler2", 1],
+    ],
+    lines: [
+      [
+        "So you're the one who took on Mossbank. That land has been asleep a long while.",
+        "Mind the rocks in that field. They breed when you're not looking.",
+        "I built half the roofs in this village. The other half leak.",
+      ],
+      [
+        "Good to see smoke from the farmhouse chimney again.",
+        "If you've wood to spare, I always have a use for it.",
+        "My knees say rain within the week. They're right about half the time.",
+      ],
+      [
+        "You've done that old farm proud. I mean it.",
+        "Come by any time. The kettle's always on.",
+        "I'm carving you a gatepost. Don't tell anyone, it's a surprise.",
+      ],
+    ],
+    rain: "Proper rain. Saves you a morning with the can, eh?",
+    season: [
+      "Spring's the busy end of the year. Get your seed in early.",
+      "Too hot for sawing. I'll sit here and supervise the square.",
+      "Pumpkin weather. My favourite, if anyone's asking.",
+      "Leeks and kale will stand the frost. Not much else will.",
+    ],
+    says: {
+      love: "Now that is a fine thing. Thank you, truly.",
+      like: "Kind of you. That'll get used.",
+      fine: "Well, thank you.",
+      dislike: "Hm. I'll... find somewhere for it.",
+    },
+  },
+  {
+    id: "ilse",
+    name: "Ilse",
+    about: "She looks after the meadow, more or less.",
+    home: [42, 19],
+    porch: [43, 19],
+    plan: [
+      [7 * 60, 38, 20],
+      [11 * 60, 41, 9],
+      [16 * 60, 31, 8],
+    ],
+    until: 20 * 60,
+    loves: ["strawberry", "bluebell", "chamomile", "kale"],
+    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion"],
+    dislikes: ["stone", "wood", "pinecone"],
+    rewards: [
+      ["@seeds", 4],
+      ["@seeds", 6],
+      ["@seeds", 8],
+      ["sprinkler", 2],
+      ["@seeds", 12],
+    ],
+    lines: [
+      [
+        "Oh, hello. You're the new farmer. I'm Ilse; I look after the meadow, more or less.",
+        "The meadow south of here is free to all. Pick what you find.",
+        "Different things come up down there each season.",
+      ],
+      [
+        "I dried some chamomile this week. The whole cottage smells of it.",
+        "Strawberries from Mossbank used to be famous, you know.",
+        "You look tired. Eat something before you fall over in a furrow.",
+      ],
+      [
+        "I saved you the sunniest end of the bench.",
+        "It's good, having you here. The village feels fuller.",
+        "If I find anything rare in the meadow, you're the first I'll tell.",
+      ],
+    ],
+    rain: "Listen to that on the roof. The meadow will be thick with green tomorrow.",
+    season: [
+      "Bluebells are out under the trees. Spring never gets old.",
+      "Blackberries by the handful down there, if Bram leaves any.",
+      "Mushrooms after rain, hazelnuts under the leaves. Fall feeds everyone.",
+      "Rosehips keep through the frost. Good for tea.",
+    ],
+    says: {
+      love: "Oh! My favourite. How did you know?",
+      like: "That's lovely, thank you.",
+      fine: "Thank you, that's thoughtful.",
+      dislike: "Oh. Thank you. I'm sure it's useful to someone.",
+    },
+  },
+  {
+    id: "bram",
+    name: "Bram",
+    about: "Tobin's grandson. Nine and three quarters.",
+    home: [33, 19],
+    porch: [32, 19],
+    plan: [
+      [9 * 60, 35, 12],
+      [13 * 60, 44, 8],
+      [17 * 60, 39, 12],
+    ],
+    until: 19 * 60 + 30,
+    loves: ["melon", "blackberry", "corn"],
+    likes: ["strawberry", "radish", "pinecone", "hazelnut", "pumpkin"],
+    dislikes: ["leek", "kale", "wild_onion", "mushroom"],
+    rewards: [
+      ["blackberry", 3],
+      ["fibre", 12],
+      ["hazelnut", 5],
+      ["stone", 20],
+      ["melon", 2],
+    ],
+    lines: [
+      [
+        "Are you the farmer? Is it true you have a pond?",
+        "I'm Bram. I'm nine and three quarters.",
+        "Grandpa says I'm not to bother you. Am I bothering you?",
+      ],
+      [
+        "I counted the stones in the square. There's a lot.",
+        "Can melons get as big as a dog? I think they can.",
+        "I saw a frog by the well. It's gone now. It was huge.",
+      ],
+      [
+        "When I grow up I'm going to have a farm next to yours.",
+        "You're my favourite grown-up. Don't tell Grandpa.",
+        "I made you a drawing of your farm. I put in extra cows.",
+      ],
+    ],
+    rain: "I'm allowed out in the rain if I stay under the porch. So. Here I am.",
+    season: ["Everything smells like mud. I like it.", "It's too hot. I'm going to live in the well.", "The leaves crunch! Listen!", "My nose is cold. Is your nose cold?"],
+    says: {
+      love: "WOW. Best present ever!",
+      like: "Cool, thanks!",
+      fine: "Thanks.",
+      dislike: "Um. Do I have to eat it?",
+    },
+  },
+];
+
+export function npcOf(id: string): Npc {
+  const npc = NPCS.find((n) => n.id === id);
+  if (!npc) throw new Error(`No such villager: ${id}`);
+  return npc;
+}
+
+/** Where a villager is meant to be, or null when they are indoors. */
+export function npcSpot(npc: Npc, minutes: number, weather: Weather): readonly [number, number] | null {
+  const first = npc.plan[0];
+  if (!first || minutes < first[0] || minutes >= npc.until) return null;
+  if (weather === "rain") return npc.porch;
+  let spot: readonly [number, number] = [first[1], first[2]];
+  for (const [from, x, y] of npc.plan) if (minutes >= from) spot = [x, y];
+  return spot;
+}
+
+export function heartsOf(points: number): number {
+  return Math.min(MAX_POINTS / POINTS_PER_HEART, Math.floor(points / POINTS_PER_HEART));
+}
+export function tasteOf(npc: Npc, item: string): Taste {
+  if (npc.loves.includes(item)) return "love";
+  if (npc.likes.includes(item)) return "like";
+  if (npc.dislikes.includes(item)) return "dislike";
+  return "fine";
+}
+const TASTE_POINTS: Readonly<Record<Taste, number>> = { love: 60, like: 35, fine: 15, dislike: -20 };
+const TALK_POINTS: number = 12;
+
+function befriend(friend: Friend, points: number): void {
+  friend.points = Math.max(0, Math.min(MAX_POINTS, friend.points + points));
+}
+
+export interface Chat {
+  line: string;
+  /** A present for a new heart, already in the bag. */
+  gift: [string, number] | null;
+}
+
+/** A word with a villager. The first of the day warms them a little. */
+export function talk(g: Game, id: string): Chat {
+  const npc = npcOf(id);
+  const friend = g.friends[id];
+  if (!friend) return { line: "", gift: null };
+  if (!friend.talked) {
+    friend.talked = true;
+    befriend(friend, TALK_POINTS);
+  }
+  const hearts = heartsOf(friend.points);
+  if (friend.rewards < hearts) {
+    const [what, n] = npc.rewards[friend.rewards] ?? ["wood", 5];
+    friend.rewards++;
+    const item = what === "@seeds" ? seasonSeeds(g) : what;
+    add(g.bag, item, n);
+    return { line: "I put something aside for you. Here.", gift: [item, n] };
+  }
+  const lines = [...(npc.lines[Math.min(2, Math.floor(hearts / 2))] ?? []), npc.season[seasonOf(g.day)] ?? ""];
+  if (g.weather === "rain") lines.push(npc.rain);
+  return { line: lines[(g.day * 7 + npc.name.length) % lines.length] ?? "", gift: null };
+}
+
+/** Seeds worth having today: the dearest crop of the season that still has time to ripen. */
+function seasonSeeds(g: Game): string {
+  const season = seasonOf(g.day);
+  const left = SEASON_DAYS - dayOfSeason(g.day);
+  const inSeason = CROP_LIST.filter((crop) => crop.seasons.includes(season));
+  const pick = inSeason.filter((crop) => crop.days <= left).sort((a, b) => b.sell - a.sell)[0] ?? inSeason[0] ?? CROP_LIST[0];
+  return `${pick?.id ?? "radish"}_seed`;
+}
+
+/** One present a day for each villager. */
+export function give(g: Game, id: string, item: string): Result & { taste?: Taste } {
+  const npc = npcOf(id);
+  const friend = g.friends[id];
+  if (!friend || !isItem(item) || has(g.bag, item) < 1) return fail("You have nothing to give.");
+  if (friend.gifted) return fail(`${npc.name} has had a present today.`);
+  const taste = tasteOf(npc, item);
+  add(g.bag, item, -1);
+  friend.gifted = true;
+  befriend(friend, TASTE_POINTS[taste]);
+  g.stats.gifts++;
+  return { ok: true, msg: npc.says[taste], taste };
+}
+
+// ---------------------------------------------------------------- goals
+
+export interface Goal {
+  id: string;
+  title: string;
+  how: string;
+  reward: number;
+  done: (g: Game) => boolean;
+}
+
+function cropsShipped(g: Game): number {
+  return CROP_LIST.reduce((sum, crop) => sum + has(g.stats.shipped, crop.id), 0);
+}
+function kindsShipped(g: Game): number {
+  return CROP_LIST.filter((crop) => has(g.stats.shipped, crop.id) > 0).length;
+}
+function leastHearts(g: Game): number {
+  return Math.min(...NPCS.map((npc) => heartsOf(g.friends[npc.id]?.points ?? 0)));
+}
+function mostHearts(g: Game): number {
+  return Math.max(...NPCS.map((npc) => heartsOf(g.friends[npc.id]?.points ?? 0)));
+}
+
+export const GOALS: readonly Goal[] = [
+  { id: "till", title: "Break ground", how: "Dig a patch of grass with the hoe.", reward: 20, done: (g) => g.stats.tilled >= 1 },
+  { id: "plant", title: "Seeds in", how: "Plant five seeds.", reward: 30, done: (g) => g.stats.planted >= 5 },
+  { id: "harvest", title: "First harvest", how: "Pick a ripe crop.", reward: 50, done: (g) => g.stats.harvested >= 1 },
+  { id: "ship", title: "To market", how: "Sell ten crops, by the bin or at the shop.", reward: 100, done: (g) => cropsShipped(g) >= 10 },
+  { id: "clear", title: "Clear the land", how: "Fell five trees and break five rocks.", reward: 80, done: (g) => g.stats.chopped >= 5 && g.stats.mined >= 5 },
+  { id: "friend", title: "Good neighbour", how: "Reach two hearts with a villager.", reward: 150, done: (g) => mostHearts(g) >= 2 },
+  { id: "sprinkler", title: "It waters itself", how: "Make a sprinkler at the workbench and set it down.", reward: 100, done: (g) => g.stats.sprinklers >= 1 },
+  { id: "earn", title: "Nest egg", how: "Earn 2,500 coins in all.", reward: 250, done: (g) => g.stats.earned >= 2500 },
+  { id: "kinds", title: "A bit of everything", how: "Sell eight different crops.", reward: 400, done: (g) => kindsShipped(g) >= 8 },
+  { id: "village", title: "Part of the village", how: "Reach three hearts with all three villagers.", reward: 500, done: (g) => leastHearts(g) >= 3 },
+  { id: "year", title: "A year at Mossbank", how: "See the first day of your second spring.", reward: 500, done: (g) => g.day >= YEAR_DAYS },
+];
+
+/** Marks goals newly reached, pays their rewards, and returns them. */
+export function claimGoals(g: Game): Goal[] {
+  const fresh = GOALS.filter((goal) => !g.goals.includes(goal.id) && goal.done(g));
+  for (const goal of fresh) {
+    g.goals.push(goal.id);
+    g.coins += goal.reward;
+  }
+  return fresh;
+}
+
+// ---------------------------------------------------------------- saved games
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function counts(value: unknown): Record<string, number> | null {
+  if (!isRecord(value)) return null;
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(value)) if (isItem(id) && isCount(n) && n >= 1) out[id] = Math.floor(n);
+  return out;
+}
+function thingFrom(value: unknown): Thing | null {
+  if (!isRecord(value)) return null;
+  switch (value.k) {
+    case "tree":
+      return isCount(value.hp) && isCount(value.age) ? { k: "tree", hp: value.hp, age: value.age } : null;
+    case "rock":
+      return isCount(value.hp) ? { k: "rock", hp: value.hp } : null;
+    case "weed":
+      return { k: "weed" };
+    case "sprinkler":
+      return typeof value.item === "string" && ITEMS.get(value.item)?.kind === "gear" ? { k: "sprinkler", item: value.item } : null;
+    case "forage":
+      return typeof value.item === "string" && isItem(value.item) ? { k: "forage", item: value.item } : null;
+    case "soil": {
+      const crop = value.crop;
+      if (crop === null || crop === undefined) return { k: "soil", wet: value.wet === true, crop: null };
+      if (!isRecord(crop) || typeof crop.id !== "string" || !CROPS.has(crop.id) || !isCount(crop.grown)) return null;
+      return { k: "soil", wet: value.wet === true, crop: { id: crop.id, grown: crop.grown } };
+    }
+    default:
+      return null;
+  }
+}
+
+/** A saved game read back, or null when it is not one this version can play. */
+export function restore(value: unknown): Game | null {
+  if (!isRecord(value) || value.v !== 1) return null;
+  const { rng, day, minutes, coins, energy, water, canSize, px, py, stats } = value;
+  if (!isCount(rng) || !isCount(day) || !isCount(minutes) || !isCount(coins) || !isCount(energy) || !isCount(water) || !isCount(canSize)) return null;
+  if (!isCount(px) || !isCount(py) || !inside(px, py) || !Number.isInteger(px) || !Number.isInteger(py)) return null;
+  const bag = counts(value.bag);
+  const bin = counts(value.bin);
+  if (!bag || !bin || !isRecord(value.tiles) || !isRecord(stats)) return null;
+  const tiles: Record<number, Thing> = {};
+  for (const [key, raw] of Object.entries(value.tiles)) {
+    const c = Number(key);
+    const thing = thingFrom(raw);
+    if (!thing || !Number.isInteger(c) || c < 0 || c >= W * H || WORLD.ground[c] !== GRASS) return null;
+    tiles[c] = thing;
+  }
+  const friends: Record<string, Friend> = {};
+  const savedFriends = isRecord(value.friends) ? value.friends : {};
+  for (const npc of NPCS) {
+    const f = savedFriends[npc.id];
+    friends[npc.id] =
+      isRecord(f) && isCount(f.points) && isCount(f.rewards)
+        ? { points: Math.min(MAX_POINTS, f.points), talked: f.talked === true, gifted: f.gifted === true, rewards: f.rewards }
+        : { points: 0, talked: false, gifted: false, rewards: 0 };
+  }
+  const n = (v: unknown): number => (isCount(v) ? v : 0);
+  const g: Game = {
+    v: 1,
+    rng: rng >>> 0,
+    day: Math.floor(day),
+    minutes: Math.max(WAKE, Math.min(LATE, minutes)),
+    weather: value.weather === "rain" ? "rain" : "sun",
+    coins: Math.floor(coins),
+    energy: Math.min(MAX_ENERGY, energy),
+    water: Math.min(BIG_CAN_SIZE, water),
+    canSize: canSize >= BIG_CAN_SIZE ? BIG_CAN_SIZE : CAN_SIZE,
+    px,
+    py,
+    bag,
+    bin,
+    tiles,
+    friends,
+    stats: {
+      tilled: n(stats.tilled),
+      planted: n(stats.planted),
+      harvested: n(stats.harvested),
+      chopped: n(stats.chopped),
+      mined: n(stats.mined),
+      gathered: n(stats.gathered),
+      sprinklers: n(stats.sprinklers),
+      gifts: n(stats.gifts),
+      earned: n(stats.earned),
+      shipped: counts(stats.shipped) ?? {},
+    },
+    goals: Array.isArray(value.goals) ? value.goals.filter((id): id is string => typeof id === "string" && GOALS.some((goal) => goal.id === id)) : [],
+  };
+  // A farmer saved inside something solid starts the day at the door instead
+  if (!walkable(g, g.px, g.py)) {
+    g.px = HOME[0];
+    g.py = HOME[1];
+  }
+  return g;
+}

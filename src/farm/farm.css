@@ -1,0 +1,152 @@
+.farm .play {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The day, the farmer's energy and their coins */
+.hud {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px calc(14px + env(safe-area-inset-right)) 6px calc(14px + env(safe-area-inset-left));
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.when { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-variant-numeric: tabular-nums; }
+.when b { color: var(--text); }
+.when span::before { content: " · "; }
+.gauge { flex: none; width: 76px; height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; }
+.gauge i { display: block; height: 100%; width: 100%; border-radius: 5px; background: #57c26a; transition: width 200ms ease-out; }
+.gauge.low i { background: #e9a23b; }
+.gauge.out i { background: #e5484d; }
+.purse { flex: none; display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.purse span { display: flex; }
+
+.icon { flex: none; width: 32px; height: 32px; image-rendering: crisp-edges; image-rendering: pixelated; }
+.purse .icon { width: 18px; height: 18px; }
+
+/* The farm itself. Every touch on it belongs to the game. */
+.stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background: #1c3a22;
+  touch-action: none;
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  image-rendering: pixelated;
+}
+.toast, .banner {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 7px 14px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.toast { bottom: 10px; background: rgba(12, 16, 24, 0.84); color: #fff; }
+.banner { top: 10px; background: #f2c53a; color: #2a2008; font-weight: 600; }
+.toast.on, .banner.on { opacity: 1; }
+.fade { position: absolute; inset: 0; background: #05070c; opacity: 0; pointer-events: none; transition: opacity 450ms; }
+.fade.on { opacity: 1; }
+
+/* What is held, and the belt of tools and things carried */
+.desk {
+  flex: none;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding: 6px 0 calc(8px + env(safe-area-inset-bottom));
+}
+.held {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 calc(14px + env(safe-area-inset-right)) 4px calc(14px + env(safe-area-inset-left));
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--dim);
+}
+.held span { flex: 1; min-width: 0; }
+.held .btn { flex: none; padding: 5px 14px; font-size: 13px; background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.belt {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px calc(14px + env(safe-area-inset-right)) 2px calc(14px + env(safe-area-inset-left));
+  scrollbar-width: none;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+.belt::-webkit-scrollbar { display: none; }
+.slot {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.slot .icon { width: 36px; height: 36px; }
+.slot.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.slot b { position: absolute; right: 4px; bottom: 1px; font-size: 11px; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--panel-2), 0 0 3px var(--panel-2); }
+.slot.gap { margin-left: 6px; }
+
+/* Sheets: the shop, the bin, the bench, a villager, the morning, the menu */
+.farm .veil { padding-top: calc(64px + env(safe-area-inset-top)); }
+.farm .dialog { max-height: calc(100vh - 96px - env(safe-area-inset-top)); display: flex; flex-direction: column; }
+@supports (height: 100dvh) {
+  .farm .dialog { max-height: calc(100dvh - 96px - env(safe-area-inset-top)); }
+}
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  gap: 10px;
+}
+.farm .dialog-row { flex: none; flex-wrap: wrap; }
+.rows { display: grid; gap: 6px; }
+.item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: var(--panel-2); }
+.what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.what b { font-size: 15px; }
+.what span { font-size: 12px; line-height: 1.3; color: var(--dim); }
+.item .btn { flex: none; padding: 6px 10px; font-size: 13px; }
+.farm .btn:disabled { opacity: 0.4; cursor: default; }
+.farm .btn:disabled:active { transform: none; }
+.farm .sizes .btn.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.sub { font-size: 13px; font-weight: 700; color: var(--dim); margin: 4px 0 0; }
+.farm .dialog .quote { color: var(--text); font-size: 16px; line-height: 1.45; }
+.farm .dialog .note { font-size: 13px; }
+.hearts { color: #e5637a; font-size: 18px; letter-spacing: 2px; }
+.goal { display: flex; gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.35; color: var(--dim); }
+.goal i { flex: none; width: 16px; font-style: normal; color: var(--accent); }
+.goal b { color: var(--text); }
+.goal.done { opacity: 0.7; }
+.goal i.hearts { color: #e5637a; font-size: 13px; letter-spacing: 0; }
+.goal + .hearts { margin: 2px 0 6px 24px; font-size: 15px; }

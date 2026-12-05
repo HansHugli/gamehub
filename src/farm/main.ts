@@ -1,0 +1,1216 @@
+import { lockPage, stored } from "../shell.ts";
+import { DOWN, LEFT, RIGHT, UP, cropArt, iconArt, iconCopy, landArt, noise, personArt, type Dress, type Land, type Sprite } from "./art.ts";
+import {
+  BUILT,
+  CROP_LIST,
+  GOALS,
+  H,
+  MAX_ENERGY,
+  NPCS,
+  PATH,
+  PLACES,
+  RECIPES,
+  SEASONS,
+  TREE_AGE,
+  W,
+  WATER,
+  WOODS,
+  WORLD,
+  advance,
+  binValue,
+  buy,
+  canMake,
+  cellOf,
+  claimGoals,
+  clockText,
+  cropOf,
+  dateText,
+  eat,
+  findPath,
+  fromBin,
+  give,
+  has,
+  heartsOf,
+  intentAt,
+  isItem,
+  isRipe,
+  itemOf,
+  make,
+  newGame,
+  npcOf,
+  npcSpot,
+  perform,
+  placeAt,
+  reachOf,
+  restore,
+  seasonOf,
+  sell,
+  shopOpen,
+  shopStock,
+  sleep,
+  standCells,
+  talk,
+  thingAt,
+  toBin,
+  walkable,
+  xOf,
+  yOf,
+  yearOf,
+  type Game,
+  type Held,
+  type Intent,
+  type ItemKind,
+  type Morning,
+  type Npc,
+} from "./game.ts";
+
+const SAVE_KEY = "gamehub.farm.game.v1";
+/** Ten minutes of the farm's day pass in five seconds. */
+const MINUTES_PER_SECOND = 2;
+/** Tiles a second. */
+const WALK_SPEED = 5.5;
+const NPC_SPEED = 2.2;
+/** Seconds one swing of a tool takes. */
+const ACT_TIME = 0.24;
+const MAX_JOBS = 40;
+
+function el<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`Missing #${id}`);
+  return found as T;
+}
+const stageEl = el("stage");
+const canvas = el<HTMLCanvasElement>("view");
+const dateEl = el("date");
+const clockEl = el("clock");
+const skyEl = el("sky");
+const gaugeEl = el("gauge");
+const energyEl = el("energy");
+const coinsEl = el("coins");
+const toastEl = el("toast");
+const bannerEl = el("banner");
+const fadeEl = el("fade");
+const heldEl = el("held");
+const eatButton = el<HTMLButtonElement>("eat");
+const beltEl = el("belt");
+const sheetEl = el("sheet");
+const sheetTitle = el("sheet-title");
+const sheetBody = el("sheet-body");
+const sheetRow = el("sheet-row");
+
+const found = canvas.getContext("2d");
+if (!found) throw new Error("No canvas to draw on");
+const ctx: CanvasRenderingContext2D = found;
+
+// ---------------------------------------------------------------- the game and who is in it
+
+function load(): Game | null {
+  const text = stored.get(SAVE_KEY);
+  if (!text) return null;
+  try {
+    return restore(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+function save(): void {
+  stored.set(SAVE_KEY, JSON.stringify(g));
+  unsaved = false;
+}
+
+const saved = load();
+let g: Game = saved ?? newGame(Date.now());
+let unsaved = false;
+let land: Land = landArt(seasonOf(g.day));
+let held: Held = "";
+/** A sheet is up, or the night is passing: the clock stands still. */
+let sheetOpen = false;
+let asleep = false;
+
+/** Something the farmer has been asked to do, in turn. */
+interface Job {
+  x: number;
+  y: number;
+  intent: Intent | "talk";
+  held: Held;
+  npc?: string;
+}
+let jobs: Job[] = [];
+
+/** Jobs a drag carries on with from tile to tile. */
+const PAINT: ReadonlySet<string> = new Set(["till", "water", "plant", "harvest", "gather", "chop", "mine", "cut"]);
+/** Jobs that queue up one after another; anything else replaces what was asked before. */
+const WORK: ReadonlySet<string> = new Set([...PAINT, "refill", "place", "lift"]);
+const TOOL_FOR: Readonly<Partial<Record<Intent, string>>> = { till: "hoe", water: "can", refill: "can", chop: "axe", mine: "pick", cut: "scythe" };
+
+const FARMER: Dress = { hair: "#6b4423", shirt: "#3f7fd0", pants: "#4a4f6a", skin: "#f0c8a0", hat: "#e8c95a" };
+const DRESS: Readonly<Record<string, Dress>> = {
+  tobin: { hair: "#d9d9d9", shirt: "#8a5a32", pants: "#4a4a4a", skin: "#e8b890" },
+  ilse: { hair: "#b5533c", shirt: "#5fae7a", pants: "#6a4f7a", skin: "#f4d0b0" },
+  bram: { hair: "#e8c95a", shirt: "#e5484d", pants: "#3d6f9f", skin: "#f0c8a0", small: true },
+};
+
+/** Where the farmer is drawn. The game's px and py are the tile being stepped onto. */
+const hero = { fx: g.px, fy: g.py, path: [] as number[], dir: DOWN, phase: 0, acting: 0, tool: "" };
+
+interface Walker {
+  npc: Npc;
+  fx: number;
+  fy: number;
+  /** The tile they are on, or are stepping onto. */
+  cx: number;
+  cy: number;
+  path: number[];
+  dir: number;
+  phase: number;
+  /** Indoors. */
+  hidden: boolean;
+}
+const walkers: Walker[] = NPCS.map((npc) => ({ npc, fx: 0, fy: 0, cx: 0, cy: 0, path: [], dir: DOWN, phase: 0, hidden: true }));
+
+/** Puts everyone where the hour says they should be, with no walking. */
+function settle(): void {
+  hero.fx = g.px;
+  hero.fy = g.py;
+  hero.path = [];
+  hero.dir = DOWN;
+  hero.acting = 0;
+  jobs = [];
+  for (const w of walkers) {
+    const spot = npcSpot(w.npc, g.minutes, g.weather);
+    w.hidden = !spot;
+    [w.cx, w.cy] = spot ?? w.npc.home;
+    w.fx = w.cx;
+    w.fy = w.cy;
+    w.path = [];
+    w.dir = DOWN;
+  }
+}
+
+// ---------------------------------------------------------------- words on the screen
+
+let toastTimer = 0;
+function say(text: string): void {
+  if (!text) return;
+  toastEl.textContent = text;
+  toastEl.classList.add("on");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove("on"), 2600);
+}
+let bannerTimer = 0;
+function announce(text: string): void {
+  bannerEl.textContent = text;
+  bannerEl.classList.add("on");
+  window.clearTimeout(bannerTimer);
+  bannerTimer = window.setTimeout(() => bannerEl.classList.remove("on"), 4200);
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+function seasonsOf(id: string): string {
+  return cropOf(id)
+    .seasons.map((s) => SEASONS[s] ?? "")
+    .join(" and ");
+}
+
+function heldText(): string {
+  if (held === "") return "Empty hands. Tap to walk. Tap a tree, a rock or weeds to clear them.";
+  if (held === "hoe") return "Hoe. Tap grass on your farm to dig it, or drag to dig a row.";
+  if (held === "can") return `Watering can, ${g.water} of ${g.canSize}. Tap dug soil to water it. Tap the pond to fill up.`;
+  const item = itemOf(held);
+  if (item.kind === "seed" && item.crop) {
+    const crop = cropOf(item.crop);
+    return `${item.name}. ${seasonsOf(crop.id)}. Ripe in ${crop.days} days${crop.regrow ? `, then every ${crop.regrow}` : ""}. Tap dug soil to plant.`;
+  }
+  if (item.kind === "gear") return `${item.name}. Tap your farm to set it down. Each morning it waters the tiles ${reachOf(held) > 1 ? "two deep " : ""}round it.`;
+  return `${item.name}. Sells for ${item.sell}.${item.energy > 0 ? ` Eating one gives ${item.energy} energy.` : ""}`;
+}
+
+let hudKey = "";
+function paintHud(): void {
+  const key = `${g.day}|${Math.floor(g.minutes / 10)}|${g.weather}|${g.energy}|${g.coins}`;
+  if (key === hudKey) return;
+  hudKey = key;
+  dateEl.textContent = dateText(g.day);
+  clockEl.textContent = clockText(g.minutes);
+  skyEl.textContent = g.weather === "sun" ? "Clear" : seasonOf(g.day) === 3 ? "Snow" : "Rain";
+  energyEl.style.width = `${(g.energy / MAX_ENERGY) * 100}%`;
+  gaugeEl.classList.toggle("low", g.energy < 30 && g.energy >= 12);
+  gaugeEl.classList.toggle("out", g.energy < 12);
+  gaugeEl.setAttribute("aria-label", `Energy ${Math.round(g.energy)} of ${MAX_ENERGY}`);
+  coinsEl.textContent = g.coins.toLocaleString("en");
+}
+
+const KIND_ORDER: readonly ItemKind[] = ["seed", "gear", "crop", "forage", "material"];
+/** What is carried, in the order the belt and the sheets show it. */
+function carried(): string[] {
+  return Object.keys(g.bag)
+    .filter(isItem)
+    .sort((a, b) => KIND_ORDER.indexOf(itemOf(a).kind) - KIND_ORDER.indexOf(itemOf(b).kind));
+}
+
+let beltKey = "";
+function paintBelt(): void {
+  if (held !== "" && held !== "hoe" && held !== "can" && has(g.bag, held) < 1) held = "";
+  const key = `${held}|${g.water}|${g.canSize}|${JSON.stringify(g.bag)}`;
+  if (key === beltKey) return;
+  beltKey = key;
+  const slot = (id: string, name: string, count: string, gap: boolean): HTMLButtonElement => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `slot${held === id ? " on" : ""}${gap ? " gap" : ""}`;
+    button.setAttribute("aria-label", count ? `${name}, ${count}` : name);
+    button.setAttribute("aria-pressed", String(held === id));
+    button.append(iconCopy(id === "can" && g.canSize > 20 ? "bigcan" : id));
+    if (count) {
+      const b = document.createElement("b");
+      b.textContent = count;
+      button.append(b);
+    }
+    button.addEventListener("click", () => {
+      held = held === id ? "" : id;
+      paintBelt();
+    });
+    return button;
+  };
+  const slots = [slot("hoe", "Hoe", "", false), slot("can", "Watering can", String(g.water), false)];
+  carried().forEach((id, index) => slots.push(slot(id, itemOf(id).name, String(has(g.bag, id)), index === 0)));
+  beltEl.replaceChildren(...slots);
+  heldEl.textContent = heldText();
+  eatButton.hidden = !(isItem(held) && itemOf(held).energy > 0);
+}
+
+/** After anything that changes the game: redraw the numbers, and see if a goal was reached. */
+function changed(): void {
+  unsaved = true;
+  const fresh = claimGoals(g);
+  if (fresh.length) announce(fresh.map((goal) => `${goal.title}: +${goal.reward} coins`).join("  ·  "));
+  paintHud();
+  paintBelt();
+}
+
+eatButton.addEventListener("click", () => {
+  const item = isItem(held) ? itemOf(held) : null;
+  const result = eat(g, held);
+  if (result.ok && item) floats.push({ x: hero.fx, y: hero.fy - 0.6, text: `+${item.energy} energy`, icon: "", age: 0 });
+  else say(result.msg ?? "");
+  changed();
+});
+
+// ---------------------------------------------------------------- sheets
+
+interface Choice {
+  label: string;
+  primary?: boolean;
+  act?: () => void;
+}
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+function button(label: string, act: () => void, primary = false, disabled = false): HTMLButtonElement {
+  const node = h("button", primary ? "btn btn-primary" : "btn", label);
+  node.type = "button";
+  node.disabled = disabled;
+  node.addEventListener("click", act);
+  return node;
+}
+/** A line of a list: a picture, a name, a word about it, and what can be done with it. */
+function line(icon: string, title: string, sub: string, actions: HTMLButtonElement[] = []): HTMLElement {
+  const row = h("div", "item");
+  const what = h("div", "what");
+  what.append(h("b", "", title));
+  if (sub) what.append(h("span", "", sub));
+  row.append(iconCopy(icon), what, ...actions);
+  return row;
+}
+function rows(lines: HTMLElement[]): HTMLElement {
+  const list = h("div", "rows");
+  list.append(...lines);
+  return list;
+}
+
+function openSheet(title: string, parts: Node[], choices: Choice[]): void {
+  const scroll = sheetOpen && sheetTitle.textContent === title ? sheetBody.scrollTop : 0;
+  sheetTitle.textContent = title;
+  sheetBody.replaceChildren(...parts);
+  sheetRow.replaceChildren(
+    ...choices.map((choice) =>
+      button(
+        choice.label,
+        () => {
+          closeSheet();
+          choice.act?.();
+        },
+        choice.primary,
+      ),
+    ),
+  );
+  sheetEl.hidden = false;
+  sheetOpen = true;
+  sheetBody.scrollTop = scroll;
+  jobs = [];
+  hero.path = [];
+}
+function closeSheet(): void {
+  sheetEl.hidden = true;
+  sheetOpen = false;
+  changed();
+}
+
+function openShop(tab: "buy" | "sell"): void {
+  if (!shopOpen(g)) {
+    say("The shop is open from 9 in the morning to 6 in the evening.");
+    return;
+  }
+  const tabs = h("div", "sizes");
+  const buyTab = button("Buy", () => openShop("buy"));
+  const sellTab = button("Sell", () => openShop("sell"));
+  (tab === "buy" ? buyTab : sellTab).classList.add("on");
+  tabs.append(buyTab, sellTab);
+  const lines: HTMLElement[] = [];
+  if (tab === "buy") {
+    for (const offer of shopStock(g)) {
+      const item = itemOf(offer.id);
+      const one = offer.id === "bigcan";
+      const crop = item.crop ? cropOf(item.crop) : null;
+      const about = crop
+        ? `${offer.price} coins. Ripe in ${crop.days} days${crop.regrow ? `, then every ${crop.regrow}` : ""}; sells for ${crop.sell}.`
+        : one
+          ? `${offer.price} coins. Holds twice the water.`
+          : `${offer.price} coins. Waters the tiles round it each morning.`;
+      const trade = (n: number): void => {
+        const result = buy(g, offer.id, n);
+        if (!result.ok) say(result.msg ?? "");
+        paintHud();
+        openShop("buy");
+      };
+      const actions = [button(one ? "Buy" : "Buy 1", () => trade(1), false, g.coins < offer.price)];
+      if (!one) actions.push(button("5", () => trade(5), false, g.coins < offer.price * 5));
+      lines.push(line(offer.id, has(g.bag, offer.id) ? `${item.name} (${has(g.bag, offer.id)})` : item.name, about, actions));
+    }
+  } else {
+    for (const id of carried()) {
+      const item = itemOf(id);
+      const n = has(g.bag, id);
+      const trade = (count: number): void => {
+        sell(g, id, count);
+        paintHud();
+        openShop("sell");
+      };
+      const actions = [button("Sell 1", () => trade(1))];
+      if (n > 1) actions.push(button("All", () => trade(n)));
+      lines.push(line(id, `${item.name} × ${n}`, `${item.sell} coins each`, actions));
+    }
+    if (!lines.length) lines.push(h("p", "note", "You have nothing to sell."));
+  }
+  openSheet("Village shop", [h("p", "", `Maren keeps the shop. You have ${g.coins.toLocaleString("en")} coins.`), tabs, rows(lines)], [{ label: "Done", primary: true }]);
+}
+
+function openBin(): void {
+  const mine = carried().map((id) => {
+    const n = has(g.bag, id);
+    const put = (count: number): void => {
+      toBin(g, id, count);
+      openBin();
+    };
+    const actions = [button("Put 1", () => put(1))];
+    if (n > 1) actions.push(button("All", () => put(n)));
+    return line(id, `${itemOf(id).name} × ${n}`, `${itemOf(id).sell} coins each`, actions);
+  });
+  const inBin = Object.entries(g.bin).map(([id, n]) =>
+    line(id, `${itemOf(id).name} × ${n}`, `${itemOf(id).sell * n} coins`, [
+      button("Take back", () => {
+        fromBin(g, id, n);
+        openBin();
+      }),
+    ]),
+  );
+  const parts: Node[] = [h("p", "", "What you put in is collected overnight and paid for in the morning.")];
+  if (inBin.length) parts.push(h("p", "sub", `In the bin, worth ${binValue(g)} coins`), rows(inBin));
+  parts.push(h("p", "sub", "In your bag"), mine.length ? rows(mine) : h("p", "note", "Nothing to put in."));
+  openSheet("Shipping bin", parts, [{ label: "Done", primary: true }]);
+}
+
+function openBench(): void {
+  const lines = RECIPES.map((recipe) => {
+    const needs = Object.entries(recipe.needs)
+      .map(([id, n]) => `${n} ${itemOf(id).name.toLowerCase()} (you have ${has(g.bag, id)})`)
+      .join(", ");
+    const reach = reachOf(recipe.makes) > 1 ? "two tiles deep round it" : "round it";
+    return line(recipe.makes, itemOf(recipe.makes).name, `Waters the tiles ${reach} each morning. Takes ${needs}.`, [
+      button(
+        "Make",
+        () => {
+          const result = make(g, recipe.makes);
+          if (!result.ok) say(result.msg ?? "");
+          openBench();
+        },
+        false,
+        !canMake(g, recipe),
+      ),
+    ]);
+  });
+  openSheet("Workbench", [h("p", "", "Wood, stone and fibre from clearing the land become things for the farm."), rows(lines)], [{ label: "Done", primary: true }]);
+}
+
+function heartsText(points: number): string {
+  const hearts = heartsOf(points);
+  return "♥".repeat(hearts) + "♡".repeat(5 - hearts);
+}
+
+function openTalk(id: string): void {
+  const npc = npcOf(id);
+  const chat = talk(g, id);
+  const friend = g.friends[id];
+  const parts: Node[] = [h("p", "hearts", heartsText(friend?.points ?? 0)), h("p", "quote", `“${chat.line}”`)];
+  if (chat.gift) parts.push(rows([line(chat.gift[0], `${itemOf(chat.gift[0]).name} × ${chat.gift[1]}`, `A present from ${npc.name}.`)]));
+  const choices: Choice[] = [];
+  const present = held;
+  if (isItem(present) && has(g.bag, present) > 0 && friend && !friend.gifted) {
+    choices.push({
+      label: `Give ${itemOf(present).name.toLowerCase()}`,
+      act: () => {
+        const result = give(g, id, present);
+        openSheet(npc.name, [h("p", "hearts", heartsText(g.friends[id]?.points ?? 0)), h("p", "quote", `“${result.msg ?? ""}”`)], [{ label: "Bye", primary: true }]);
+      },
+    });
+  } else if (friend && !friend.gifted) parts.push(h("p", "note", "To give a present, pick it on your belt before you say hello. One a day."));
+  choices.push({ label: "Bye", primary: true });
+  openSheet(npc.name, parts, choices);
+}
+
+function askSleep(): void {
+  const parts: Node[] = [h("p", "", `It is ${clockText(g.minutes)}. Sleep until morning?`)];
+  const worth = binValue(g);
+  parts.push(h("p", "note", worth ? `The bin holds ${worth} coins' worth. It will be paid for in the morning.` : "The shipping bin is empty."));
+  const dry = Object.values(g.tiles).filter((thing) => thing.k === "soil" && thing.crop && !thing.wet && !isRipe(thing)).length;
+  if (dry) parts.push(h("p", "note", `${plural(dry, "crop is", "crops are")} dry and will not grow tonight.`));
+  openSheet("Farmhouse", parts, [{ label: "Not yet" }, { label: "Sleep", primary: true, act: () => endDay(false) }]);
+}
+
+function showMorning(m: Morning): void {
+  const season = seasonOf(m.day);
+  const parts: Node[] = [];
+  if (m.passedOut) parts.push(h("p", "", "You stayed up past 2 and dropped where you stood. You wake up tired."));
+  if (m.newSeason) parts.push(h("p", "quote", `${SEASONS[season]} has come. The shop has new seeds.`));
+  parts.push(h("p", "", m.weather === "sun" ? "A clear morning." : season === 3 ? "Snow is falling. It waters the soil for you." : "It is raining. The soil is watered for you."));
+  if (m.withered) parts.push(h("p", "", `${plural(m.withered, "crop")} of last season did not last the night.`));
+  const ripe = Object.values(g.tiles).filter((thing) => thing.k === "soil" && isRipe(thing)).length;
+  if (m.grew || ripe) parts.push(h("p", "", `${plural(m.grew, "crop")} grew in the night${ripe ? `; ${ripe} ${ripe === 1 ? "is" : "are"} ready to pick` : ""}.`));
+  if (m.sold.length) {
+    parts.push(h("p", "sub", `The bin paid ${m.earned} coins`));
+    parts.push(rows(m.sold.map(([id, n]) => line(id, `${itemOf(id).name} × ${n}`, `${itemOf(id).sell * n} coins`))));
+  }
+  openSheet(`${dateText(m.day)}, year ${yearOf(m.day)}`, parts, [{ label: "Up and out", primary: true }]);
+}
+
+/** The night: a fade, then the morning's news. */
+function endDay(passedOut: boolean): void {
+  if (asleep) return;
+  asleep = true;
+  jobs = [];
+  hero.path = [];
+  fadeEl.classList.add("on");
+  window.setTimeout(() => {
+    const before = seasonOf(g.day);
+    const morning = sleep(g, passedOut);
+    if (seasonOf(g.day) !== before) land = landArt(seasonOf(g.day));
+    settle();
+    changed();
+    save();
+    fadeEl.classList.remove("on");
+    asleep = false;
+    showMorning(morning);
+  }, 550);
+}
+
+const HELP: readonly string[] = [
+  "Tap anywhere to walk there. Tap a tree, a rock or weeds and you clear them; tap a ripe crop or something wild and you pick it. Several taps queue up, and a drag does a whole row.",
+  "To grow a crop: pick the hoe and tap grass on your farm, pick seeds and tap the dug soil, then pick the can and water it. Water each crop every day until it is ripe; rain does it for you. Fill the can at the pond.",
+  "Tools use energy, the bar at the top. Pick food on your belt and press Eat, or sleep. Tap the farmhouse to go to bed. At 2 at night you drop where you stand, and wake up tired.",
+  "Put what you grow in the bin by the house to be paid in the morning, or sell it at the village shop to the east, open 9 to 6. The shop sells the seeds of the season. A season lasts 14 days, and a crop of the wrong season does not survive it.",
+  "The workbench by the bin makes sprinklers from stone and wood. With empty hands, tap a sprinkler to pick it up again.",
+  "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
+];
+
+function openHelp(): void {
+  openSheet(
+    "How to play",
+    HELP.map((text) => h("p", "", text)),
+    [{ label: "Close", primary: true }],
+  );
+}
+
+function openJournal(): void {
+  const goals = GOALS.map((goal) => {
+    const done = g.goals.includes(goal.id);
+    const row = h("p", done ? "goal done" : "goal");
+    const text = h("span");
+    text.append(h("b", "", goal.title), ` ${goal.how} ${done ? "Done." : `Pays ${goal.reward} coins.`}`);
+    row.append(h("i", "", done ? "✓" : "·"), text);
+    return row;
+  });
+  const people = NPCS.map((npc) => {
+    const friend = g.friends[npc.id];
+    const today = friend?.gifted ? "Had a present today." : friend?.talked ? "You have said hello today." : "Not seen today.";
+    const row = h("p", "goal");
+    const text = h("span");
+    text.append(h("b", "", npc.name), ` ${npc.about} ${today}`);
+    row.append(h("i", "hearts", "♥"), text);
+    const hearts = h("p", "hearts", heartsText(friend?.points ?? 0));
+    const block = h("div");
+    block.append(row, hearts);
+    return block;
+  });
+  const kinds = CROP_LIST.filter((crop) => has(g.stats.shipped, crop.id) > 0).length;
+  const sums = `Year ${yearOf(g.day)}. ${g.stats.earned.toLocaleString("en")} coins earned, ${plural(g.stats.harvested, "crop")} picked, ${kinds} of ${CROP_LIST.length} kinds sold.`;
+  openSheet("Journal", [h("p", "", sums), h("p", "sub", "Goals"), ...goals, h("p", "sub", "The village"), ...people], [{ label: "Close", primary: true }]);
+}
+
+function openMenu(): void {
+  openSheet(
+    "Mossbank Farm",
+    [h("p", "", `${dateText(g.day)}, year ${yearOf(g.day)}. The farm is saved as you play.`)],
+    [
+      { label: "Journal", act: openJournal },
+      { label: "How to play", act: openHelp },
+      {
+        label: "Start over",
+        act: () =>
+          openSheet("Start over", [h("p", "", "This ends the farm you have and begins a new one on the first day of spring. It cannot be undone.")], [
+            { label: "Keep my farm", primary: true },
+            { label: "End it and start over", act: startOver },
+          ]),
+      },
+      { label: "Close", primary: true },
+    ],
+  );
+}
+
+function welcome(): void {
+  openSheet(
+    "Mossbank Farm",
+    [
+      h("p", "quote", "The old farm at Mossbank is yours. It has gone a little wild."),
+      h("p", "", "Tap to walk. Pick the hoe on your belt and tap the grass to dig, plant your radish seeds, then water them with the can. Tap the farmhouse to sleep, and the crops grow overnight."),
+      h("p", "", "The village is along the road to the east. Menu has the rest."),
+    ],
+    [{ label: "How to play", act: openHelp }, { label: "Begin", primary: true }],
+  );
+}
+
+function startOver(): void {
+  g = newGame(Date.now());
+  held = "";
+  land = landArt(seasonOf(g.day));
+  floats.length = 0;
+  settle();
+  changed();
+  save();
+  welcome();
+}
+
+el("menu").addEventListener("click", openMenu);
+
+// ---------------------------------------------------------------- the farmer at work
+
+interface Float {
+  x: number;
+  y: number;
+  text: string;
+  icon: string;
+  age: number;
+}
+const floats: Float[] = [];
+/** Trees and rocks that have just been struck, and how long they still shake. */
+const struck = new Map<number, number>();
+
+function face(x: number, y: number): void {
+  if (x < g.px) hero.dir = LEFT;
+  else if (x > g.px) hero.dir = RIGHT;
+  else if (y < g.py) hero.dir = UP;
+  else hero.dir = DOWN;
+}
+
+function talkJob(job: Job): boolean {
+  const w = walkers.find((walker) => walker.npc.id === job.npc);
+  if (!w || w.hidden) {
+    jobs.shift();
+    if (w) say(`${w.npc.name} has gone in.`);
+    return true;
+  }
+  const beside = [
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+    [0, -1],
+  ]
+    .filter(([dx, dy]) => walkable(g, w.cx + (dx ?? 0), w.cy + (dy ?? 0)))
+    .map(([dx, dy]) => cellOf(w.cx + (dx ?? 0), w.cy + (dy ?? 0)));
+  const path = findPath(g, g.px, g.py, beside);
+  if (!path) {
+    jobs.shift();
+    say("You can't get there.");
+    return true;
+  }
+  if (path.length) {
+    hero.path = path;
+    return true;
+  }
+  // wait for them to finish their step
+  if (w.fx !== w.cx || w.fy !== w.cy) return false;
+  jobs.shift();
+  face(w.cx, w.cy);
+  w.dir = [UP, RIGHT, LEFT, DOWN][hero.dir] ?? DOWN;
+  openTalk(w.npc.id);
+  return true;
+}
+
+/** Takes up the first job: walks towards it, or does it. False when there is nothing to do yet. */
+function nextJob(): boolean {
+  const job = jobs[0];
+  if (!job) return false;
+  if (job.intent === "talk") return talkJob(job);
+  const intent = intentAt(g, job.held, job.x, job.y);
+  if (intent !== job.intent) {
+    jobs.shift();
+    return true;
+  }
+  const path = findPath(g, g.px, g.py, standCells(g, intent, job.x, job.y));
+  if (!path) {
+    jobs.shift();
+    say("You can't get there.");
+    return true;
+  }
+  if (path.length) {
+    hero.path = path;
+    return true;
+  }
+  face(job.x, job.y);
+  switch (intent) {
+    case "walk":
+      jobs.shift();
+      return true;
+    case "bed":
+      hero.dir = UP;
+      askSleep();
+      return true;
+    case "bin":
+      openBin();
+      return true;
+    case "bench":
+      openBench();
+      return true;
+    case "shop":
+      hero.dir = UP;
+      jobs = [];
+      openShop("buy");
+      return true;
+  }
+  const result = perform(g, intent, job.held, job.x, job.y);
+  if (!result.ok) {
+    jobs = [];
+    say(result.msg ?? "");
+    return true;
+  }
+  if (intent !== "chop" && intent !== "mine") jobs.shift();
+  hero.acting = ACT_TIME;
+  hero.tool = TOOL_FOR[intent] ?? "";
+  if (intent === "chop" || intent === "mine") struck.set(cellOf(job.x, job.y), 0.25);
+  (result.gain ?? []).forEach(([id, n], index) => floats.push({ x: job.x, y: job.y - 0.3 - index * 0.45, text: `+${n}`, icon: id, age: 0 }));
+  if (intent === "refill") say("Filled the can.");
+  changed();
+  return true;
+}
+
+function updateHero(dt: number): void {
+  if (hero.acting > 0) {
+    hero.acting -= dt;
+    return;
+  }
+  let budget = WALK_SPEED * dt;
+  while (budget > 0) {
+    if (hero.fx === g.px && hero.fy === g.py) {
+      if (!hero.path.length && (!nextJob() || hero.acting > 0 || sheetOpen)) break;
+      const next = hero.path.shift();
+      if (next === undefined) break;
+      if (!walkable(g, xOf(next), yOf(next))) {
+        hero.path = [];
+        break;
+      }
+      face(xOf(next), yOf(next));
+      g.px = xOf(next);
+      g.py = yOf(next);
+      unsaved = true;
+    }
+    const dx = g.px - hero.fx;
+    const dy = g.py - hero.fy;
+    const left = Math.abs(dx) + Math.abs(dy);
+    if (left <= budget) {
+      hero.fx = g.px;
+      hero.fy = g.py;
+      budget -= left;
+    } else {
+      hero.fx += Math.sign(dx) * budget;
+      hero.fy += Math.sign(dy) * budget;
+      budget = 0;
+    }
+  }
+  if (hero.fx !== g.px || hero.fy !== g.py) hero.phase += dt * 10;
+  else hero.phase = 0;
+}
+
+function updateWalkers(dt: number): void {
+  for (const w of walkers) {
+    const spot = npcSpot(w.npc, g.minutes, g.weather);
+    const [tx, ty] = spot ?? w.npc.home;
+    if (w.hidden) {
+      if (!spot) continue;
+      // out of the door
+      w.hidden = false;
+      [w.cx, w.cy] = w.npc.home;
+      w.fx = w.cx;
+      w.fy = w.cy;
+    }
+    if (w.fx === w.cx && w.fy === w.cy) {
+      w.phase = 0;
+      // stand still for a farmer on their way over
+      if (jobs[0]?.npc === w.npc.id) continue;
+      if (w.cx === tx && w.cy === ty) {
+        if (!spot) w.hidden = true;
+        continue;
+      }
+      if (w.path[w.path.length - 1] !== cellOf(tx, ty)) w.path = findPath(g, w.cx, w.cy, [cellOf(tx, ty)]) ?? [];
+      const next = w.path.shift();
+      if (next === undefined || !walkable(g, xOf(next), yOf(next))) {
+        // no way through: be there anyway
+        w.path = [];
+        [w.cx, w.cy, w.fx, w.fy] = [tx, ty, tx, ty];
+        continue;
+      }
+      w.dir = xOf(next) < w.cx ? LEFT : xOf(next) > w.cx ? RIGHT : yOf(next) < w.cy ? UP : DOWN;
+      w.cx = xOf(next);
+      w.cy = yOf(next);
+    }
+    const step = NPC_SPEED * dt;
+    const dx = w.cx - w.fx;
+    const dy = w.cy - w.fy;
+    if (Math.abs(dx) + Math.abs(dy) <= step) {
+      w.fx = w.cx;
+      w.fy = w.cy;
+    } else {
+      w.fx += Math.sign(dx) * step;
+      w.fy += Math.sign(dy) * step;
+    }
+    w.phase += dt * 6;
+  }
+}
+
+let clockOwed = 0;
+function update(dt: number): void {
+  clockOwed += dt * MINUTES_PER_SECOND;
+  if (clockOwed >= 1) {
+    const whole = Math.floor(clockOwed);
+    clockOwed -= whole;
+    if (advance(g, whole)) {
+      say("It is 2 at night. You can't keep your eyes open.");
+      endDay(true);
+      return;
+    }
+    paintHud();
+  }
+  updateHero(dt);
+  updateWalkers(dt);
+  for (const [cell, left] of struck) {
+    if (left <= dt) struck.delete(cell);
+    else struck.set(cell, left - dt);
+  }
+  for (const float of floats) float.age += dt;
+  while (floats[0] && floats[0].age > 1.1) floats.shift();
+}
+
+// ---------------------------------------------------------------- touch
+
+/** Device pixels to a tile, and art pixels to device pixels. */
+let tile = 48;
+let unit = 3;
+let camX = 0;
+let camY = 0;
+
+function tileUnder(e: PointerEvent): [number, number] {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width) + camX;
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height) + camY;
+  return [Math.floor(x / tile), Math.floor(y / tile)];
+}
+
+/** What a finger that went down is doing as it drags: more of the same work, or leading the way. */
+let stroke: { id: number; intent: Intent; x: number; y: number } | null = null;
+
+function ask(list: Job[]): void {
+  jobs = list;
+  hero.path = [];
+}
+function queued(x: number, y: number): boolean {
+  return jobs.some((job) => job.x === x && job.y === y);
+}
+
+function tap(x: number, y: number): Intent | null {
+  const walker = walkers.find((w) => !w.hidden && Math.round(w.fx) === x && Math.round(w.fy) === y);
+  if (walker) {
+    ask([{ x, y, intent: "talk", held, npc: walker.npc.id }]);
+    return null;
+  }
+  let intent = intentAt(g, held, x, y);
+  // a tap on the crown of a tree means the tree
+  if (intent === "walk" || intent === "none") {
+    const below = thingAt(g, x, y + 1);
+    if (below?.k === "tree" && below.age >= TREE_AGE) {
+      y += 1;
+      intent = "chop";
+    }
+  }
+  if (intent === "none") {
+    const thing = thingAt(g, x, y);
+    if (thing?.k === "sprinkler") say("With empty hands, tap a sprinkler to pick it up.");
+    else if (WORLD.ground[cellOf(x, y)] === WATER) say("Pick the watering can to fill it here.");
+    return null;
+  }
+  const job: Job = { x, y, intent, held };
+  if (WORK.has(intent) && jobs.length && jobs.every((other) => WORK.has(other.intent))) {
+    if (!queued(x, y) && jobs.length < MAX_JOBS) jobs.push(job);
+  } else ask([job]);
+  if (intent === "walk") {
+    const thing = thingAt(g, x, y);
+    if (thing?.k === "soil" && thing.crop) {
+      const crop = cropOf(thing.crop.id);
+      const left = crop.days - thing.crop.grown;
+      say(`${crop.name}: ${plural(left, "more day")}${thing.wet ? "" : ". It needs water"}.`);
+    }
+  }
+  return intent;
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (sheetOpen || asleep) return;
+  canvas.setPointerCapture(e.pointerId);
+  const [x, y] = tileUnder(e);
+  const intent = tap(x, y);
+  stroke = intent && (PAINT.has(intent) || intent === "walk") ? { id: e.pointerId, intent, x, y } : null;
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!stroke || stroke.id !== e.pointerId || sheetOpen || asleep) return;
+  const [x, y] = tileUnder(e);
+  if (x === stroke.x && y === stroke.y) return;
+  stroke.x = x;
+  stroke.y = y;
+  if (intentAt(g, held, x, y) !== stroke.intent) return;
+  if (stroke.intent === "walk") ask([{ x, y, intent: "walk", held }]);
+  else if (!queued(x, y) && jobs.length < MAX_JOBS) jobs.push({ x, y, intent: stroke.intent, held });
+});
+const lift = (e: PointerEvent): void => {
+  if (stroke?.id === e.pointerId) stroke = null;
+};
+canvas.addEventListener("pointerup", lift);
+canvas.addEventListener("pointercancel", lift);
+
+// ---------------------------------------------------------------- drawing
+
+function resize(): void {
+  const rect = stageEl.getBoundingClientRect();
+  const ratio = Math.min(3, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(rect.width * ratio));
+  canvas.height = Math.max(1, Math.round(rect.height * ratio));
+  // whole art pixels, and about ten tiles across a phone
+  unit = Math.max(2, Math.floor(Math.min(canvas.width / (16 * 9.5), canvas.height / (16 * 8))));
+  tile = 16 * unit;
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.max(low, Math.min(high, value));
+}
+
+function put(art: Sprite, x: number, y: number, w = art.width * unit, hgt = art.height * unit): void {
+  ctx.drawImage(art, x, y, w, hgt);
+}
+
+function grassOf(x: number, y: number): Sprite {
+  const n = noise(x, y);
+  return land.grass[n < 0.32 ? 0 : n < 0.62 ? 1 : n < 0.9 ? 2 : 3] ?? iconArt("");
+}
+
+function drawGround(x0: number, y0: number, x1: number, y1: number, ripple: number): void {
+  const edge = (x: number, y: number, kind: number): boolean => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    const other = WORLD.ground[cellOf(x, y)];
+    return kind === PATH ? other !== PATH && other !== BUILT : other !== WATER;
+  };
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const c = cellOf(x, y);
+      const sx = x * tile - camX;
+      const sy = y * tile - camY;
+      const ground = WORLD.ground[c];
+      if (ground === PATH || ground === WATER) {
+        put(ground === PATH ? land.path : (land.water[(ripple + x + y) % 2] ?? land.path), sx, sy);
+        const wide = ground === PATH ? unit : unit * 2;
+        ctx.fillStyle = ground === PATH ? land.grassDark : land.bank;
+        if (edge(x - 1, y, ground)) ctx.fillRect(sx, sy, wide, tile);
+        if (edge(x + 1, y, ground)) ctx.fillRect(sx + tile - wide, sy, wide, tile);
+        if (edge(x, y - 1, ground)) ctx.fillRect(sx, sy, tile, wide);
+        if (edge(x, y + 1, ground)) ctx.fillRect(sx, sy + tile - wide, tile, wide);
+      } else if (ground === WOODS) put(land.woods, sx, sy);
+      // the well stands on the paving of the square
+      else if (ground === BUILT && placeAt(x, y)?.id === "well") put(land.path, sx, sy);
+      else put(grassOf(x, y), sx, sy);
+      const thing = g.tiles[c];
+      if (thing?.k === "soil") put(thing.wet ? land.soilWet : land.soil, sx, sy);
+    }
+  }
+}
+
+function drawMarks(now: number): void {
+  if (!jobs.length) return;
+  const pulse = 0.55 + 0.25 * Math.sin(now / 160);
+  ctx.lineWidth = unit;
+  ctx.strokeStyle = `rgba(255,255,255,${pulse})`;
+  for (const job of jobs) {
+    const sx = job.x * tile - camX;
+    const sy = job.y * tile - camY;
+    if (job.intent === "walk") {
+      ctx.beginPath();
+      ctx.arc(sx + tile / 2, sy + tile / 2, tile * 0.22, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (job.intent !== "talk") ctx.strokeRect(sx + unit * 1.5, sy + unit * 1.5, tile - unit * 3, tile - unit * 3);
+  }
+}
+
+function cropStage(grown: number, days: number): number {
+  if (grown >= days) return 3;
+  if (grown <= 0) return 0;
+  return grown / days < 0.5 ? 1 : 2;
+}
+
+function drawThing(x: number, y: number, now: number): void {
+  const c = cellOf(x, y);
+  const sx = x * tile - camX;
+  const sy = y * tile - camY;
+  if (WORLD.ground[c] === WOODS) {
+    put(land.tree, sx + Math.round((noise(x, y, 7) - 0.5) * 4) * unit, sy - tile - Math.floor(noise(x, y, 8) * 4) * unit);
+    return;
+  }
+  const thing = g.tiles[c];
+  if (!thing) return;
+  const shake = struck.has(c) ? Math.round(Math.sin(now / 22) * 1.5) * unit : 0;
+  switch (thing.k) {
+    case "tree":
+      if (thing.age >= TREE_AGE) put(land.tree, sx + shake, sy - tile);
+      else put(land.sapling, sx + shake, sy);
+      break;
+    case "rock":
+      put(land.rock, sx + shake, sy);
+      break;
+    case "weed":
+      put(land.weed, sx, sy);
+      break;
+    case "sprinkler":
+      put(iconArt(thing.item), sx, sy);
+      break;
+    case "forage": {
+      const bob = Math.round(Math.sin(now / 400 + x) * 1) * unit;
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.beginPath();
+      ctx.ellipse(sx + tile / 2, sy + tile - unit * 2, unit * 4, unit * 1.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      put(iconArt(thing.item), sx + unit * 2, sy + unit + bob, unit * 12, unit * 12);
+      break;
+    }
+    case "soil":
+      if (thing.crop) {
+        const stage = cropStage(thing.crop.grown, cropOf(thing.crop.id).days);
+        put(cropArt(thing.crop.id, stage), sx, sy - unit * 2);
+        if (stage === 3 && Math.floor(now / 500 + x * 3 + y) % 4 === 0) {
+          ctx.fillStyle = "rgba(255,255,255,0.9)";
+          ctx.fillRect(sx + unit * 12, sy, unit, unit * 3);
+          ctx.fillRect(sx + unit * 11, sy + unit, unit * 3, unit);
+        }
+      }
+      break;
+  }
+}
+
+const PLACE_ART: Readonly<Record<string, keyof Land>> = { house: "house", shop: "shop", cottage1: "cottage1", cottage2: "cottage2", bin: "bin", bench: "bench", well: "well" };
+
+function drawPerson(art: Sprite, fx: number, fy: number): void {
+  const sx = Math.round(fx * tile - camX);
+  const sy = Math.round(fy * tile - camY);
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.beginPath();
+  ctx.ellipse(sx + tile / 2, sy + tile - unit * 1.5, unit * 5, unit * 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  put(art, sx, sy + tile - unit * 21);
+}
+
+function stepFrame(phase: number): number {
+  return [1, 0, 2, 0][Math.floor(phase) % 4] ?? 0;
+}
+
+function drawHero(): void {
+  const moving = hero.fx !== g.px || hero.fy !== g.py;
+  drawPerson(personArt("farmer", FARMER, hero.dir, moving ? stepFrame(hero.phase) : 0), hero.fx, hero.fy);
+  if (hero.acting <= 0 || !hero.tool) return;
+  // the tool, swung in the way the farmer faces
+  const swing = 1 - hero.acting / ACT_TIME;
+  const cx = hero.fx * tile - camX + tile / 2;
+  const cy = hero.fy * tile - camY + tile / 2;
+  const side = hero.dir === LEFT ? -1 : 1;
+  const [ox, oy] = hero.dir === UP ? [0.3, -0.75] : hero.dir === DOWN ? [0.35, 0.2] : [0.6 * side, -0.2];
+  ctx.save();
+  ctx.translate(cx + ox * tile, cy + oy * tile);
+  ctx.scale(side, 1);
+  ctx.rotate(-0.9 + swing * 1.6);
+  put(iconArt(hero.tool), -unit * 6, -unit * 9, unit * 12, unit * 12);
+  ctx.restore();
+}
+
+function drawSky(now: number): void {
+  const hour = g.minutes / 60;
+  const w = canvas.width;
+  const hgt = canvas.height;
+  if (g.weather === "rain") {
+    const snow = seasonOf(g.day) === 3;
+    ctx.fillStyle = snow ? "rgba(190,205,225,0.14)" : "rgba(50,70,105,0.2)";
+    ctx.fillRect(0, 0, w, hgt);
+    const t = now / 1000;
+    if (snow) {
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      for (let i = 0; i < 70; i++) {
+        const x = (noise(i, 1, 20) * w + Math.sin(t + i) * unit * 6 - camX * 0.5) % w;
+        const y = (noise(i, 2, 20) * hgt + t * unit * (14 + noise(i, 3, 20) * 12) - camY * 0.5) % hgt;
+        ctx.fillRect((x + w) % w, (y + hgt) % hgt, unit * (i % 3 ? 1 : 2), unit * (i % 3 ? 1 : 2));
+      }
+    } else {
+      ctx.strokeStyle = "rgba(210,228,255,0.55)";
+      ctx.lineWidth = Math.max(1, unit * 0.6);
+      ctx.beginPath();
+      for (let i = 0; i < 90; i++) {
+        const x = (((noise(i, 1, 20) * w - t * unit * 40 - camX) % w) + w) % w;
+        const y = (((noise(i, 2, 20) * hgt + t * unit * (150 + noise(i, 3, 20) * 60) - camY) % hgt) + hgt) % hgt;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - unit * 1.5, y + unit * 6);
+      }
+      ctx.stroke();
+    }
+  }
+  const dawn = clamp(1 - (hour - 6) / 1.5, 0, 1);
+  const dusk = clamp((hour - 17) / 2.5, 0, 1) * (1 - clamp((hour - 20) / 2, 0, 1));
+  const night = clamp((hour - 19) / 3, 0, 1);
+  if (dawn > 0) {
+    ctx.fillStyle = `rgba(255,190,120,${0.14 * dawn})`;
+    ctx.fillRect(0, 0, w, hgt);
+  }
+  if (dusk > 0) {
+    ctx.fillStyle = `rgba(255,140,60,${0.2 * dusk})`;
+    ctx.fillRect(0, 0, w, hgt);
+  }
+  if (night > 0) {
+    ctx.fillStyle = `rgba(14,22,66,${0.52 * night})`;
+    ctx.fillRect(0, 0, w, hgt);
+  }
+}
+
+function drawFloats(): void {
+  const size = Math.round(tile * 0.34);
+  ctx.font = `700 ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  for (const float of floats) {
+    const alpha = clamp(1.6 - float.age * 1.6, 0, 1);
+    const width = ctx.measureText(float.text).width + (float.icon ? size * 1.2 : 0);
+    const sx = float.x * tile - camX + tile / 2 - width / 2;
+    const sy = float.y * tile - camY - float.age * tile * 0.7;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = Math.max(2, size * 0.22);
+    ctx.strokeStyle = "rgba(10,14,22,0.85)";
+    ctx.strokeText(float.text, sx, sy);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(float.text, sx, sy);
+    if (float.icon) put(iconArt(float.icon), sx + width - size * 1.05, sy - size * 0.55, size * 1.1, size * 1.1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw(now: number): void {
+  const w = canvas.width;
+  const hgt = canvas.height;
+  ctx.imageSmoothingEnabled = false;
+  const fit = (centre: number, view: number, whole: number): number => (whole <= view ? Math.round((whole - view) / 2) : clamp(Math.round(centre - view / 2), 0, whole - view));
+  camX = fit((hero.fx + 0.5) * tile, w, W * tile);
+  camY = fit((hero.fy + 0.5) * tile, hgt, H * tile);
+  ctx.fillStyle = "#1c3a22";
+  ctx.fillRect(0, 0, w, hgt);
+  const x0 = clamp(Math.floor(camX / tile), 0, W - 1);
+  const x1 = clamp(Math.floor((camX + w) / tile), 0, W - 1);
+  const y0 = clamp(Math.floor(camY / tile), 0, H - 1);
+  const y1 = clamp(Math.floor((camY + hgt) / tile), 0, H - 1);
+  drawGround(x0, y0, x1, y1, Math.floor(now / 700) % 2);
+  drawMarks(now);
+
+  // Everything that stands up, from the back row to the front, so nearer things cover farther ones
+  const rowOf = (fy: number): number => Math.ceil(fy - 0.001);
+  const shown = walkers.filter((walker) => !walker.hidden);
+  for (let y = y0; y <= Math.min(H - 1, y1 + 4); y++) {
+    for (let x = Math.max(0, x0 - 1); x <= Math.min(W - 1, x1 + 1); x++) drawThing(x, y, now);
+    for (const place of PLACES) {
+      if (place.y + place.h - 1 !== y) continue;
+      const art = land[PLACE_ART[place.id] ?? "bin"];
+      if (art instanceof HTMLCanvasElement) put(art, place.x * tile - camX, (place.y + place.h) * tile - camY - art.height * unit);
+    }
+    for (const walker of shown) {
+      if (rowOf(walker.fy) !== y) continue;
+      const moving = walker.fx !== walker.cx || walker.fy !== walker.cy;
+      drawPerson(personArt(walker.npc.id, DRESS[walker.npc.id] ?? FARMER, walker.dir, moving ? stepFrame(walker.phase) : 0), walker.fx, walker.fy);
+    }
+    if (rowOf(hero.fy) === y) drawHero();
+  }
+  drawSky(now);
+  drawFloats();
+}
+
+// ---------------------------------------------------------------- the loop
+
+let last = 0;
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!sheetOpen && !asleep) update(dt);
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+lockPage();
+new ResizeObserver(resize).observe(stageEl);
+resize();
+el("coin").append(iconCopy("coin"));
+settle();
+paintHud();
+paintBelt();
+if (!saved) welcome();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && unsaved) save();
+});
+window.addEventListener("pagehide", () => {
+  if (unsaved) save();
+});
+window.setInterval(() => {
+  if (unsaved && !asleep) save();
+}, 10000);
+requestAnimationFrame((now) => {
+  last = now;
+  frame(now);
+});
