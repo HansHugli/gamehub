@@ -36,7 +36,12 @@ export type Sound =
   | "sleep"
   | "morning"
   | "cluck"
-  | "moo";
+  | "moo"
+  | "cast"
+  | "nibble"
+  | "bite"
+  | "catch"
+  | "cook";
 
 interface Tone {
   /** Hertz at the start, and at the end when it slides. */
@@ -169,6 +174,28 @@ export const SOUNDS: Readonly<Record<Sound, readonly Part[]>> = {
     { f: 150, to: 118, d: 0.62, v: 0.26, wave: "sawtooth" },
     { f: 302, to: 236, d: 0.6, v: 0.1, wave: "triangle" },
     { d: 0.6, v: 0.06, kind: "lowpass", f: 500, swell: 0.1 },
+  ],
+  cast: [
+    { d: 0.2, v: 0.2, kind: "highpass", f: 1200, to: 3600, swell: 0.06 },
+    { f: 520, to: 170, d: 0.09, at: 0.3, v: 0.2 },
+    { d: 0.1, at: 0.3, v: 0.2, kind: "bandpass", f: 1500 },
+  ],
+  nibble: [{ f: 760, to: 520, d: 0.05, v: 0.1 }],
+  bite: [
+    { f: 430, to: 130, d: 0.13, v: 0.3 },
+    { d: 0.16, v: 0.3, kind: "bandpass", f: 1900, to: 900 },
+    { f: 1320, d: 0.08, at: 0.06, v: 0.16, wave: "triangle" },
+  ],
+  catch: [
+    { d: 0.3, v: 0.32, kind: "bandpass", f: 2400, to: 900, swell: 0.03 },
+    { f: C5, d: 0.12, at: 0.12, v: 0.16, wave: "triangle" },
+    { f: E5, d: 0.12, at: 0.21, v: 0.16, wave: "triangle" },
+    { f: G5, d: 0.26, at: 0.3, v: 0.16, wave: "triangle" },
+  ],
+  cook: [
+    { d: 0.5, v: 0.13, kind: "highpass", f: 4200, swell: 0.06 },
+    { d: 0.5, v: 0.08, kind: "bandpass", f: 2600, to: 3400, swell: 0.1 },
+    { f: G6, d: 0.3, at: 0.46, v: 0.1, wave: "triangle" },
   ],
   morning: [
     { f: C5, d: 0.2, v: 0.14, wave: "triangle" },

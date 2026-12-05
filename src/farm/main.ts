@@ -4,6 +4,8 @@ import {
   BREEDS,
   BUILT,
   CROP_LIST,
+  DISHES,
+  FISH_LIST,
   GOALS,
   H,
   MAX_ENERGY,
@@ -24,14 +26,18 @@ import {
   animalsOut,
   binValue,
   buy,
+  canCook,
   canMake,
+  catchFish,
   cellOf,
   claimGoals,
   clockText,
+  cook,
   cropOf,
   dateText,
   eat,
   findPath,
+  fishCount,
   fromBin,
   give,
   has,
@@ -66,6 +72,8 @@ import {
   yearOf,
   type Animal,
   type AnimalKind,
+  type Bite,
+  type Fish,
   type Game,
   type Held,
   type Intent,
@@ -151,12 +159,27 @@ interface Job {
 }
 let jobs: Job[] = [];
 
+/** A line in the water: where the float is, what is coming, and how long it has been out. */
+interface Fishing {
+  x: number;
+  y: number;
+  bite: Bite;
+  /** Seconds since the cast. */
+  t: number;
+  /** Nibbles there have been, and how long the float still twitches from the last. */
+  nibbled: number;
+  twitch: number;
+  /** The float is under: now is the time to pull. */
+  under: boolean;
+}
+let fishing: Fishing | null = null;
+
 /** Jobs a drag carries on with from tile to tile. */
 const PAINT: ReadonlySet<string> = new Set(["till", "water", "plant", "harvest", "gather", "chop", "mine", "cut"]);
 /** Jobs that queue up one after another; anything else replaces what was asked before. */
 const WORK: ReadonlySet<string> = new Set([...PAINT, "refill", "place", "lift"]);
-const SOUND_FOR: Readonly<Partial<Record<Intent, Sound>>> = { till: "till", water: "water", refill: "refill", plant: "plant", harvest: "harvest", gather: "gather", cut: "cut", place: "place", lift: "lift" };
-const TOOL_FOR: Readonly<Partial<Record<Intent, string>>> = { till: "hoe", water: "can", refill: "can", chop: "axe", mine: "pick", cut: "scythe" };
+const SOUND_FOR: Readonly<Partial<Record<Intent, Sound>>> = { till: "till", water: "water", refill: "refill", plant: "plant", harvest: "harvest", gather: "gather", cut: "cut", place: "place", lift: "lift", fish: "cast" };
+const TOOL_FOR: Readonly<Partial<Record<Intent, string>>> = { till: "hoe", water: "can", refill: "can", chop: "axe", mine: "pick", cut: "scythe", fish: "pole" };
 
 const FARMER: Dress = { hair: "#6b4423", shirt: "#3f7fd0", pants: "#4a4f6a", skin: "#f0c8a0", hat: "#e8c95a" };
 const DRESS: Readonly<Record<string, Dress>> = {
@@ -252,6 +275,7 @@ function settle(): void {
   hero.dir = DOWN;
   hero.acting = 0;
   jobs = [];
+  fishing = null;
   for (const w of walkers) {
     const spot = npcSpot(w.npc, g.minutes, g.weather);
     w.hidden = !spot;
@@ -294,6 +318,7 @@ function heldText(): string {
   if (held === "") return "Empty hands. Tap to walk. Tap a tree, a rock or weeds to clear them.";
   if (held === "hoe") return "Hoe. Tap grass on your farm to dig it, or drag to dig a row.";
   if (held === "can") return `Watering can, ${g.water} of ${g.canSize}. Tap dug soil to water it. Tap the pond to fill up.`;
+  if (held === "rod") return "Fishing rod. Tap the pond to cast. Wait for the float to go right under, then tap to pull.";
   if (held === "hay") return "Hay. Each animal eats one a night. Tap the hen house or the byre to put it in the trough.";
   const item = itemOf(held);
   if (item.kind === "seed" && item.crop) {
@@ -301,6 +326,7 @@ function heldText(): string {
     return `${item.name}. ${seasonsOf(crop.id)}. Ripe in ${crop.days} days${crop.regrow ? `, then every ${crop.regrow}` : ""}. Tap dug soil to plant.`;
   }
   if (item.kind === "gear") return `${item.name}. Tap your farm to set it down. Each morning it waters the tiles ${reachOf(held) > 1 ? "two deep " : ""}round it.`;
+  if (item.kind === "fish") return `${item.name}. Sells for ${item.sell}. Cook it in the farmhouse kitchen.`;
   return `${item.name}. Sells for ${item.sell}.${item.energy > 0 ? ` Eating one gives ${item.energy} energy.` : ""}`;
 }
 
@@ -319,7 +345,7 @@ function paintHud(): void {
   coinsEl.textContent = g.coins.toLocaleString("en");
 }
 
-const KIND_ORDER: readonly ItemKind[] = ["seed", "gear", "crop", "produce", "forage", "material"];
+const KIND_ORDER: readonly ItemKind[] = ["seed", "gear", "meal", "crop", "produce", "fish", "forage", "material"];
 /** What is carried, in the order the belt and the sheets show it. */
 function carried(): string[] {
   return Object.keys(g.bag)
@@ -329,7 +355,7 @@ function carried(): string[] {
 
 let beltKey = "";
 function paintBelt(): void {
-  if (held !== "" && held !== "hoe" && held !== "can" && has(g.bag, held) < 1) held = "";
+  if (held !== "" && held !== "hoe" && held !== "can" && held !== "rod" && has(g.bag, held) < 1) held = "";
   const key = `${held}|${g.water}|${g.canSize}|${JSON.stringify(g.bag)}`;
   if (key === beltKey) return;
   beltKey = key;
@@ -347,12 +373,13 @@ function paintBelt(): void {
     }
     button.addEventListener("click", () => {
       held = held === id ? "" : id;
+      fishing = null;
       play("tap");
       paintBelt();
     });
     return button;
   };
-  const slots = [slot("hoe", "Hoe", "", false), slot("can", "Watering can", String(g.water), false)];
+  const slots = [slot("hoe", "Hoe", "", false), slot("can", "Watering can", String(g.water), false), slot("rod", "Fishing rod", "", false)];
   carried().forEach((id, index) => slots.push(slot(id, itemOf(id).name, String(has(g.bag, id)), index === 0)));
   beltEl.replaceChildren(...slots);
   heldEl.textContent = heldText();
@@ -436,6 +463,7 @@ function openSheet(title: string, parts: Node[], choices: Choice[]): void {
   sheetOpen = true;
   sheetBody.scrollTop = scroll;
   jobs = [];
+  fishing = null;
   hero.path = [];
 }
 function closeSheet(): void {
@@ -538,9 +566,16 @@ function benchText(makes: string): string {
   if (makes === "barn") return `Mends the old byre in the yard. It keeps ${BREEDS.cow.room} cows, and the shop then sells them.`;
   return `Waters the tiles ${reachOf(makes) > 1 ? "two tiles deep round it" : "round it"} each morning.`;
 }
+/** "2 eggs", "1 potato", "8 stone": what is grown, picked or laid is counted; wood, stone and milk are measured. */
+function amount(id: string, n: number): string {
+  const item = itemOf(id);
+  const name = item.name.toLowerCase();
+  if (n === 1 || !(item.kind === "crop" || item.kind === "forage" || id === "egg")) return `${n} ${name}`;
+  return `${n} ${name.endsWith("y") ? `${name.slice(0, -1)}ies` : /(o|sh|ch)$/.test(name) ? `${name}es` : `${name}s`}`;
+}
 function needsText(needs: Readonly<Record<string, number>>): string {
   return Object.entries(needs)
-    .map(([id, n]) => `${n} ${itemOf(id).name.toLowerCase()} (you have ${has(g.bag, id)})`)
+    .map(([id, n]) => `${amount(id, n)} (you have ${has(g.bag, id)})`)
     .join(", ");
 }
 
@@ -674,6 +709,30 @@ function openTalk(id: string): void {
   play(chat.gift ? "chime" : "talk");
 }
 
+/** The farmhouse kitchen: what is carried becomes a meal. */
+function openKitchen(): void {
+  const fish = fishCount(g);
+  const lines = DISHES.map((dish) => {
+    const needs = Object.keys(dish.needs).length ? [needsText(dish.needs)] : [];
+    if (dish.anyFish) needs.push(`${dish.anyFish} fish of any kind (you have ${fish})`);
+    const carried = has(g.bag, dish.id);
+    return line(dish.id, carried ? `${dish.name} (${carried})` : dish.name, `Gives ${dish.energy} energy; sells for ${dish.sell}. Takes ${needs.join(", ")}.`, [
+      button(
+        "Cook",
+        () => {
+          const result = cook(g, dish.id);
+          if (!result.ok) say(result.msg ?? "");
+          play(result.ok ? "cook" : "no");
+          openKitchen();
+        },
+        false,
+        !canCook(g, dish),
+      ),
+    ]);
+  });
+  openSheet("Kitchen", [h("p", "", "A meal gives more energy than what went into it, and sells for more. A dish that takes any fish uses the cheapest you carry."), rows(lines)], [{ label: "Done", primary: true }]);
+}
+
 function askSleep(): void {
   const parts: Node[] = [h("p", "", `It is ${clockText(g.minutes)}. Sleep until morning?`)];
   const worth = binValue(g);
@@ -685,7 +744,7 @@ function askSleep(): void {
     const hay = g.sheds[breed.kind].hay;
     if (hay < n) parts.push(h("p", "note", `The ${itemOf(breed.shed).name.toLowerCase()} has ${hay} hay for ${plural(n, breed.name.toLowerCase())}. One without hay gives nothing tomorrow.`));
   }
-  openSheet("Farmhouse", parts, [{ label: "Not yet" }, { label: "Sleep", primary: true, act: () => endDay(false) }]);
+  openSheet("Farmhouse", parts, [{ label: "Not yet" }, { label: "Cook", act: openKitchen }, { label: "Sleep", primary: true, act: () => endDay(false) }]);
 }
 
 function showMorning(m: Morning): void {
@@ -718,6 +777,7 @@ function endDay(passedOut: boolean): void {
   if (asleep) return;
   asleep = true;
   jobs = [];
+  fishing = null;
   hero.path = [];
   play("sleep");
   fadeEl.classList.add("on");
@@ -743,6 +803,8 @@ const HELP: readonly string[] = [
   "Put what you grow in the bin by the house to be paid in the morning, or sell it at the village shop to the east, open 9 to 6. The shop sells the seeds of the season. A season lasts 14 days, and a crop of the wrong season does not survive it.",
   "The workbench by the bin makes sprinklers from stone and wood. With empty hands, tap a sprinkler to pick it up again.",
   "East of the farmhouse stand an old hen house and a byre. Mend them at the workbench and the shop sells hens and cows. Tap a shed to put hay in its trough: each animal eats one a night. A hen that was fed leaves an egg in the yard, and a cow that was fed has milk. Tap an animal to make a fuss of it, and to milk a cow; the fonder they are, the more they give. They stay in when it rains and after 6.",
+  "Pick the rod and tap the pond to cast. The float may twitch as a fish tries the bait: wait. When it goes right under, tap to pull, and be quick with the better fish. Which fish bite depends on the season, the weather and the hour; rain brings them on.",
+  "Tap the farmhouse and choose Cook to make a meal from what you carry. A fish has to be cooked before it is eaten. A meal gives far more energy than its makings and sells for more.",
   "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
   "Sound can be turned off in Menu. A phone set to silent stays silent.",
 ];
@@ -753,6 +815,15 @@ function openHelp(): void {
     HELP.map((text) => h("p", "", text)),
     [{ label: "Close", primary: true }],
   );
+}
+
+/** When a fish bites, in words. */
+function whenText(fish: Fish): string {
+  const names = fish.seasons.map((s, index) => (index ? (SEASONS[s] ?? "").toLowerCase() : (SEASONS[s] ?? "")));
+  const seasons = fish.seasons.length === 4 ? "All year" : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
+  const sky = fish.weather === "rain" ? ", only in the rain" : fish.weather === "sun" ? ", only under a clear sky" : "";
+  const hours = fish.from > 0 ? `, after ${clockText(fish.from)}` : fish.to < 24 * 60 ? `, before ${clockText(fish.to)}` : "";
+  return `${seasons}${sky}${hours}.`;
 }
 
 function openJournal(): void {
@@ -786,9 +857,18 @@ function openJournal(): void {
     block.append(row, h("p", "hearts", fondText(animal)));
     return block;
   });
+  const landed = FISH_LIST.filter((fish) => has(g.stats.caught, fish.id) > 0);
+  const fishes: Node[] = landed.map((fish) => {
+    const row = h("p", "goal");
+    const text = h("span");
+    text.append(h("b", "", fish.name), ` × ${has(g.stats.caught, fish.id)}. ${whenText(fish)}`);
+    row.append(h("i", "", "·"), text);
+    return row;
+  });
+  if (landed.length < FISH_LIST.length) fishes.push(h("p", "note", `${plural(FISH_LIST.length - landed.length, "kind")} not yet caught. They differ by season, weather and hour.`));
   const kinds = CROP_LIST.filter((crop) => has(g.stats.shipped, crop.id) > 0).length;
-  const sums = `Year ${yearOf(g.day)}. ${g.stats.earned.toLocaleString("en")} coins earned, ${plural(g.stats.harvested, "crop")} picked, ${kinds} of ${CROP_LIST.length} kinds sold.`;
-  openSheet("Journal", [h("p", "", sums), h("p", "sub", "Goals"), ...goals, h("p", "sub", "The village"), ...people, ...(beasts.length ? [h("p", "sub", "The animals"), ...beasts] : [])], [{ label: "Close", primary: true }]);
+  const sums = `Year ${yearOf(g.day)}. ${g.stats.earned.toLocaleString("en")} coins earned, ${plural(g.stats.harvested, "crop")} picked, ${kinds} of ${CROP_LIST.length} kinds sold, ${g.stats.fish} fish landed, ${plural(g.stats.cooked, "meal")} cooked.`;
+  openSheet("Journal", [h("p", "", sums), h("p", "sub", "Goals"), ...goals, h("p", "sub", "The village"), ...people, ...(beasts.length ? [h("p", "sub", "The animals"), ...beasts] : []), h("p", "sub", "Fish"), ...fishes], [{ label: "Close", primary: true }]);
 }
 
 function openMenu(): void {
@@ -900,6 +980,77 @@ function talkJob(job: Job): boolean {
   return true;
 }
 
+/**
+ * Turns the farmer to the water beside them and says where the float lands: two tiles out if the
+ * water goes that far, the nearest to the tile that was tapped. Null on a bank with no water by it.
+ */
+function floatSpot(tx: number, ty: number): [number, number] | null {
+  const wet = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H && WORLD.ground[cellOf(x, y)] === WATER;
+  const ways = (
+    [
+      [0, 1, DOWN],
+      [1, 0, RIGHT],
+      [-1, 0, LEFT],
+      [0, -1, UP],
+    ] as const
+  )
+    .filter(([dx, dy]) => wet(g.px + dx, g.py + dy))
+    .sort((a, b) => Math.abs(g.px + a[0] - tx) + Math.abs(g.py + a[1] - ty) - (Math.abs(g.px + b[0] - tx) + Math.abs(g.py + b[1] - ty)));
+  const way = ways[0];
+  if (!way) return null;
+  const [dx, dy, dir] = way;
+  hero.dir = dir;
+  return wet(g.px + dx * 2, g.py + dy * 2) ? [g.px + dx * 2, g.py + dy * 2] : [g.px + dx, g.py + dy];
+}
+
+function article(name: string): string {
+  return /^[aeiou]/i.test(name) ? "an" : "a";
+}
+
+/** A tap while the line is out: the fish, if the float is under; an empty hook if not. */
+function pull(): void {
+  const f = fishing;
+  // the tap that cast is not a pull
+  if (!f || f.t < 0.4) return;
+  fishing = null;
+  hero.acting = ACT_TIME;
+  hero.tool = "pole";
+  if (!f.under) {
+    say(f.nibbled ? "Too soon: that was only a nibble. Wait for the float to go right under." : "Too soon. Wait for the float to go under.");
+    play("lift");
+    return;
+  }
+  const result = catchFish(g, f.bite.fish);
+  if (!result.ok) return;
+  const name = itemOf(f.bite.fish).name.toLowerCase();
+  floats.push({ x: hero.fx, y: hero.fy - 0.7, text: "+1", icon: f.bite.fish, age: 0 });
+  say(`You land ${article(name)} ${name}.${result.first ? " A new kind for the journal." : ""}`);
+  play("catch");
+  changed();
+}
+
+function updateFishing(dt: number): void {
+  const f = fishing;
+  if (!f) return;
+  f.t += dt;
+  f.twitch = Math.max(0, f.twitch - dt);
+  if (!f.under) {
+    if (f.t >= (f.bite.nibbles[f.nibbled] ?? Infinity)) {
+      f.nibbled++;
+      f.twitch = 0.3;
+      play("nibble");
+    }
+    if (f.t >= f.bite.wait) {
+      f.under = true;
+      play("bite");
+    }
+  } else if (f.t >= f.bite.wait + f.bite.window) {
+    fishing = null;
+    say("It got away.");
+    play("no");
+  }
+}
+
 /** A fuss for an animal in the yard, and the milk of a cow that has some. */
 function tendJob(job: Job): boolean {
   const critter = critters.find((c) => c.id === job.animal);
@@ -996,6 +1147,7 @@ function nextJob(): boolean {
       openShed(intent === "coop" ? "hen" : "cow");
       return true;
   }
+  const float = intent === "fish" ? floatSpot(job.x, job.y) : null;
   const result = perform(g, intent, job.held, job.x, job.y);
   if (!result.ok) {
     jobs = [];
@@ -1012,6 +1164,11 @@ function nextJob(): boolean {
   if (intent === "chop" || intent === "mine") struck.set(cellOf(job.x, job.y), 0.25);
   (result.gain ?? []).forEach(([id, n], index) => floats.push({ x: job.x, y: job.y - 0.3 - index * 0.45, text: `+${n}`, icon: id, age: 0 }));
   if (intent === "refill") say("Filled the can.");
+  if (result.bite && float) {
+    fishing = { x: float[0], y: float[1], bite: result.bite, t: 0, nibbled: 0, twitch: 0, under: false };
+    jobs = [];
+    if (g.stats.fish === 0) say("Wait for the float to go right under, then tap.");
+  }
   changed();
   return true;
 }
@@ -1173,6 +1330,7 @@ function update(dt: number): void {
     paintHud();
   }
   updateHero(dt);
+  updateFishing(dt);
   updateWalkers(dt);
   updateCritters(dt);
   for (const [cell, left] of struck) {
@@ -1252,6 +1410,10 @@ function tap(x: number, y: number): Intent | null {
 
 canvas.addEventListener("pointerdown", (e) => {
   if (sheetOpen || asleep) return;
+  if (fishing) {
+    pull();
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = tileUnder(e);
   const intent = tap(x, y);
@@ -1434,22 +1596,86 @@ function stepFrame(phase: number): number {
   return [1, 0, 2, 0][Math.floor(phase) % 4] ?? 0;
 }
 
+/** Where the tip of the rod is on the screen, for the line to start from. */
+let rodTip: [number, number] = [0, 0];
+
 function drawHero(): void {
   const moving = hero.fx !== g.px || hero.fy !== g.py;
   drawPerson(personArt("farmer", FARMER, hero.dir, moving ? stepFrame(hero.phase) : 0), hero.fx, hero.fy);
-  if (hero.acting <= 0 || !hero.tool) return;
+  // with a line out, the rod is held still over the water
+  const holding = fishing !== null && hero.acting <= 0;
+  if (!holding && (hero.acting <= 0 || !hero.tool)) return;
   // the tool, swung in the way the farmer faces
-  const swing = 1 - hero.acting / ACT_TIME;
+  const swing = holding ? 0.56 : 1 - hero.acting / ACT_TIME;
   const cx = hero.fx * tile - camX + tile / 2;
   const cy = hero.fy * tile - camY + tile / 2;
   const side = hero.dir === LEFT ? -1 : 1;
   const [ox, oy] = hero.dir === UP ? [0.3, -0.75] : hero.dir === DOWN ? [0.35, 0.2] : [0.6 * side, -0.2];
+  const turn = -0.9 + swing * 1.6;
   ctx.save();
   ctx.translate(cx + ox * tile, cy + oy * tile);
   ctx.scale(side, 1);
-  ctx.rotate(-0.9 + swing * 1.6);
-  put(iconArt(hero.tool), -unit * 6, -unit * 9, unit * 12, unit * 12);
+  ctx.rotate(turn);
+  put(iconArt(holding ? "pole" : hero.tool), -unit * 6, -unit * 9, unit * 12, unit * 12);
   ctx.restore();
+  // the pole's tip is 12 across and 3 down in its 16 by 16 picture
+  const tx = unit * 3.4;
+  const ty = -unit * 6.4;
+  rodTip = [cx + ox * tile + side * (tx * Math.cos(turn) - ty * Math.sin(turn)), cy + oy * tile + tx * Math.sin(turn) + ty * Math.cos(turn)];
+}
+
+/** The float on the water, the line out to it, and a mark over the farmer's head when a fish is on. */
+function drawFishing(now: number): void {
+  const f = fishing;
+  if (!f) return;
+  const sx = f.x * tile - camX + tile / 2;
+  const sy = f.y * tile - camY + tile / 2;
+  // rings on the water: slow while waiting, quick and wide when the float is pulled under
+  const beat = f.under ? 320 : 1400;
+  ctx.lineWidth = Math.max(1, unit * 0.6);
+  for (let ring = 0; ring < (f.under ? 2 : 1); ring++) {
+    const grown = (now / beat + ring * 0.5) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${(f.under ? 0.8 : 0.45) * (1 - grown)})`;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + unit, unit * (2 + grown * (f.under ? 7 : 4)), unit * (1 + grown * (f.under ? 3 : 1.6)), 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const sink = f.under ? unit * 3 : f.twitch > 0 ? unit * (1 + Math.round(Math.sin(now / 40))) : Math.round(Math.sin(now / 420)) * unit * 0.5;
+  if (!f.under) {
+    ctx.fillStyle = "#2b2119";
+    ctx.fillRect(sx - unit / 2, sy - unit * 4 + sink, unit, unit);
+    ctx.fillStyle = "#e5484d";
+    ctx.fillRect(sx - unit * 1.5, sy - unit * 3 + sink, unit * 3, unit * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(sx - unit * 1.5, sy - unit + sink, unit * 3, Math.max(0, unit * 2 - sink));
+  } else {
+    ctx.fillStyle = "#e5484d";
+    ctx.fillRect(sx - unit * 1.5, sy + unit * 0.5, unit * 3, unit);
+  }
+  if (hero.acting <= 0) {
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.lineWidth = Math.max(1, unit * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(rodTip[0], rodTip[1]);
+    const endY = sy - unit * 3 + sink;
+    ctx.quadraticCurveTo((rodTip[0] + sx) / 2, Math.max(rodTip[1], endY) + (f.under ? 0 : unit * 3), sx, endY);
+    ctx.stroke();
+  }
+  if (f.under) {
+    const hx = hero.fx * tile - camX + tile / 2;
+    const hy = hero.fy * tile - camY - tile * 0.75 - Math.abs(Math.sin(now / 70)) * unit * 2;
+    const size = Math.round(tile * 0.7);
+    ctx.font = `900 ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, size * 0.2);
+    ctx.strokeStyle = "rgba(10,14,22,0.9)";
+    ctx.strokeText("!", hx, hy);
+    ctx.fillStyle = "#f2c53a";
+    ctx.fillText("!", hx, hy);
+    ctx.textAlign = "start";
+  }
 }
 
 function drawSky(now: number): void {
@@ -1555,6 +1781,13 @@ function draw(now: number): void {
     }
     if (rowOf(hero.fy) === y) drawHero();
   }
+  // a farmer right behind the trees of the woods shows through them
+  if (WORLD.ground[cellOf(Math.round(hero.fx), Math.min(H - 1, Math.round(hero.fy) + 1))] === WOODS) {
+    ctx.globalAlpha = 0.55;
+    drawHero();
+    ctx.globalAlpha = 1;
+  }
+  drawFishing(now);
   drawSky(now);
   drawFloats();
 }

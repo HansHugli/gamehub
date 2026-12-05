@@ -175,7 +175,7 @@ export const CROP_LIST: readonly Crop[] = [
   { id: "kale", name: "Kale", seasons: [3], days: 6, regrow: 0, seed: 40, sell: 100, energy: 12 },
 ];
 
-export type ItemKind = "seed" | "gear" | "crop" | "produce" | "forage" | "material" | "upgrade";
+export type ItemKind = "seed" | "gear" | "crop" | "produce" | "fish" | "meal" | "forage" | "material" | "upgrade";
 
 export interface Item {
   id: string;
@@ -221,13 +221,75 @@ const OTHER_ITEMS: readonly Item[] = [
   { id: "barn", name: "Byre", kind: "upgrade", sell: 0, energy: 0 },
 ];
 
+/** A fish of the pond: when it bites, how often, and how long the float stays under for it. */
+export interface Fish {
+  id: string;
+  name: string;
+  seasons: readonly number[];
+  /** The weather it bites in, or "any". */
+  weather: "any" | Weather;
+  /** The minutes of the day it bites between. */
+  from: number;
+  to: number;
+  /** How often it is the one that bites, set against the others about. */
+  weight: number;
+  /** Seconds the float stays under: the time there is to pull. */
+  window: number;
+  sell: number;
+}
+
+const ALL_YEAR: readonly number[] = [0, 1, 2, 3];
+const ALL_DAY = { from: 0, to: 26 * 60 } as const;
+
+export const FISH_LIST: readonly Fish[] = [
+  { id: "minnow", name: "Minnow", seasons: ALL_YEAR, weather: "any", ...ALL_DAY, weight: 10, window: 1.3, sell: 12 },
+  { id: "perch", name: "Perch", seasons: [0, 1, 2], weather: "any", ...ALL_DAY, weight: 7, window: 1.1, sell: 35 },
+  { id: "carp", name: "Carp", seasons: [1, 2], weather: "any", ...ALL_DAY, weight: 5, window: 0.95, sell: 55 },
+  { id: "trout", name: "Trout", seasons: [0, 2], weather: "any", from: 0, to: 13 * 60, weight: 5, window: 0.85, sell: 75 },
+  { id: "char", name: "Char", seasons: [3], weather: "any", ...ALL_DAY, weight: 6, window: 0.95, sell: 60 },
+  { id: "pike", name: "Pike", seasons: [2, 3], weather: "any", ...ALL_DAY, weight: 3, window: 0.7, sell: 120 },
+  { id: "catfish", name: "Catfish", seasons: [0, 1], weather: "rain", ...ALL_DAY, weight: 5, window: 0.7, sell: 130 },
+  { id: "eel", name: "Eel", seasons: [1, 2], weather: "any", from: 19 * 60, to: 26 * 60, weight: 5, window: 0.65, sell: 150 },
+  { id: "tench", name: "Golden tench", seasons: ALL_YEAR, weather: "sun", from: 0, to: 9 * 60, weight: 1.2, window: 0.55, sell: 320 },
+];
+
+/** A meal from the farmhouse kitchen. */
+export interface Dish {
+  id: string;
+  name: string;
+  needs: Readonly<Record<string, number>>;
+  /** Fish of any kind it takes besides; the cheapest carried go in the pot. */
+  anyFish?: number;
+  energy: number;
+  sell: number;
+}
+
+export const DISHES: readonly Dish[] = [
+  { id: "fried_egg", name: "Fried egg", needs: { egg: 1 }, energy: 25, sell: 45 },
+  { id: "grilled_fish", name: "Grilled fish", needs: {}, anyFish: 1, energy: 22, sell: 40 },
+  { id: "omelette", name: "Omelette", needs: { egg: 2, milk: 1 }, energy: 50, sell: 195 },
+  { id: "mash", name: "Buttered mash", needs: { potato: 1, milk: 1 }, energy: 55, sell: 215 },
+  { id: "strawberry_cream", name: "Strawberries and cream", needs: { strawberry: 2, milk: 1 }, energy: 50, sell: 260 },
+  { id: "fish_stew", name: "Fish stew", needs: { potato: 1, wild_onion: 1 }, anyFish: 1, energy: 60, sell: 160 },
+  { id: "tomato_soup", name: "Tomato soup", needs: { tomato: 2, pepper: 1 }, energy: 45, sell: 195 },
+  { id: "chowder", name: "Corn chowder", needs: { corn: 1, milk: 1 }, anyFish: 1, energy: 65, sell: 240 },
+  { id: "roast_roots", name: "Roast roots", needs: { turnip: 1, beet: 1, hazelnut: 1 }, energy: 50, sell: 205 },
+  { id: "pumpkin_pie", name: "Pumpkin pie", needs: { pumpkin: 1, egg: 1, milk: 1 }, energy: 80, sell: 480 },
+  { id: "leek_soup", name: "Leek soup", needs: { leek: 2, milk: 1 }, energy: 55, sell: 270 },
+  { id: "rosehip_tea", name: "Rosehip tea", needs: { rosehip: 2 }, energy: 30, sell: 85 },
+];
+
 const CROPS = new Map<string, Crop>(CROP_LIST.map((crop) => [crop.id, crop]));
+const FISH = new Map<string, Fish>(FISH_LIST.map((fish) => [fish.id, fish]));
 const ITEMS = new Map<string, Item>();
 for (const crop of CROP_LIST) {
   ITEMS.set(`${crop.id}_seed`, { id: `${crop.id}_seed`, name: `${crop.name} seeds`, kind: "seed", sell: Math.floor(crop.seed / 2), energy: 0, crop: crop.id });
   ITEMS.set(crop.id, { id: crop.id, name: crop.name, kind: "crop", sell: crop.sell, energy: crop.energy });
 }
 for (const item of OTHER_ITEMS) ITEMS.set(item.id, item);
+// a fish is cooked before it is eaten
+for (const fish of FISH_LIST) ITEMS.set(fish.id, { id: fish.id, name: fish.name, kind: "fish", sell: fish.sell, energy: 0 });
+for (const dish of DISHES) ITEMS.set(dish.id, { id: dish.id, name: dish.name, kind: "meal", sell: dish.sell, energy: dish.energy });
 
 export function isItem(id: string): boolean {
   return ITEMS.has(id);
@@ -236,6 +298,11 @@ export function itemOf(id: string): Item {
   const item = ITEMS.get(id);
   if (!item) throw new Error(`No such item: ${id}`);
   return item;
+}
+export function fishOf(id: string): Fish {
+  const fish = FISH.get(id);
+  if (!fish) throw new Error(`No such fish: ${id}`);
+  return fish;
 }
 export function cropOf(id: string): Crop {
   const crop = CROPS.get(id);
@@ -324,6 +391,11 @@ export interface Stats {
   /** Eggs gathered, and times a cow was milked. */
   eggs: number;
   milked: number;
+  /** Fish landed, and meals cooked. */
+  fish: number;
+  cooked: number;
+  /** Fish landed, by kind. */
+  caught: Record<string, number>;
   earned: number;
   /** Sold, by the bin or at the shop, by item. */
   shipped: Record<string, number>;
@@ -461,7 +533,7 @@ export function newGame(seed: number): Game {
     bin: {},
     tiles: {},
     friends: {},
-    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, gathered: 0, sprinklers: 0, gifts: 0, eggs: 0, milked: 0, earned: 0, shipped: {} },
+    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, gathered: 0, sprinklers: 0, gifts: 0, eggs: 0, milked: 0, fish: 0, cooked: 0, caught: {}, earned: 0, shipped: {} },
     goals: [],
     animals: [],
     sheds: { hen: { built: false, hay: 0 }, cow: { built: false, hay: 0 } },
@@ -582,9 +654,10 @@ export type Intent =
   | "bench"
   | "shop"
   | "coop"
-  | "barn";
+  | "barn"
+  | "fish";
 
-/** What is held: "" for empty hands, "hoe", "can", or the id of an item in the bag. */
+/** What is held: "" for empty hands, "hoe", "can", "rod", or the id of an item in the bag. */
 export type Held = string;
 
 function isSeed(held: Held): boolean {
@@ -625,7 +698,7 @@ export function intentAt(g: Game, held: Held, x: number, y: number): Intent {
         return "walk";
     }
   }
-  if (ground === WATER) return held === "can" ? "refill" : "none";
+  if (ground === WATER) return held === "can" ? "refill" : held === "rod" ? "fish" : "none";
   if (ground === GRASS) {
     if (WORLD.farm[c] === 1 && held === "hoe") return "till";
     if (WORLD.farm[c] === 1 && isGear(held)) return "place";
@@ -641,7 +714,7 @@ export function standCells(g: Game, intent: Intent, x: number, y: number): numbe
   if (intent === "bed" || intent === "bin" || intent === "bench" || intent === "shop" || intent === "coop" || intent === "barn") {
     return (placeAt(x, y)?.at ?? []).filter(([ax, ay]) => walkable(g, ax, ay)).map(([ax, ay]) => cellOf(ax, ay));
   }
-  if (intent === "refill") return shoreOf(g, x, y);
+  if (intent === "refill" || intent === "fish") return shoreOf(g, x, y);
   const cells: number[] = [];
   // Standing on the tile itself will do, except where something solid is about to be put down
   if (intent !== "place" && walkable(g, x, y)) cells.push(cellOf(x, y));
@@ -668,7 +741,7 @@ function shoreOf(g: Game, x: number, y: number): number[] {
   return [...shore];
 }
 
-export const ENERGY_COST: Readonly<Partial<Record<Intent, number>>> = { till: 2, water: 1, chop: 2, mine: 2, cut: 1 };
+export const ENERGY_COST: Readonly<Partial<Record<Intent, number>>> = { till: 2, water: 1, chop: 2, mine: 2, cut: 1, fish: 4 };
 
 export interface Result {
   ok: boolean;
@@ -676,6 +749,76 @@ export interface Result {
   msg?: string;
   /** What went into the bag. */
   gain?: [string, number][];
+  /** After a cast: what is on its way to the hook. */
+  bite?: Bite;
+}
+
+/** What a cast will bring, for the screen to play out. Times are seconds from the cast. */
+export interface Bite {
+  fish: string;
+  /** When the float goes under. */
+  wait: number;
+  /** When the float twitches before that: a wary fish trying the bait. Pulling on one loses it. */
+  nibbles: number[];
+  /** How long the float stays under. */
+  window: number;
+}
+
+/** The fish that bite at this hour, in this season and weather. There is always the minnow. */
+export function fishNow(g: Game): Fish[] {
+  const season = seasonOf(g.day);
+  return FISH_LIST.filter((fish) => fish.seasons.includes(season) && (fish.weather === "any" || fish.weather === g.weather) && g.minutes >= fish.from && g.minutes < fish.to);
+}
+
+function castLine(g: Game): Bite {
+  const about = fishNow(g);
+  let roll = rnd(g) * about.reduce((sum, fish) => sum + fish.weight, 0);
+  let fish = about[0] ?? FISH_LIST[0]!;
+  for (const one of about) {
+    fish = one;
+    roll -= one.weight;
+    if (roll < 0) break;
+  }
+  // fish feed in the rain
+  const wait = (3 + rnd(g) * 5) * (g.weather === "rain" ? 0.75 : 1);
+  const tries = fish.window < 0.75 ? Math.floor(rnd(g) * 3) : fish.window < 1.05 ? Math.floor(rnd(g) * 2) : 0;
+  const nibbles: number[] = [];
+  for (let i = 0; i < tries; i++) nibbles.push(0.8 + rnd(g) * (wait - 1.8));
+  return { fish: fish.id, wait, nibbles: nibbles.sort((a, b) => a - b), window: fish.window };
+}
+
+/** The fish that was hooked goes into the bag. */
+export function catchFish(g: Game, id: string): Result & { first?: boolean } {
+  if (!FISH.has(id)) return fail("");
+  const first = has(g.stats.caught, id) === 0;
+  add(g.bag, id, 1);
+  add(g.stats.caught, id, 1);
+  g.stats.fish++;
+  return { ok: true, gain: [[id, 1]], first };
+}
+
+/** The fish carried, cheapest first: what goes into a dish that takes any fish. */
+function fishCarried(g: Game): string[] {
+  return FISH_LIST.filter((fish) => has(g.bag, fish.id) > 0)
+    .sort((a, b) => a.sell - b.sell)
+    .flatMap((fish) => Array.from({ length: has(g.bag, fish.id) }, () => fish.id));
+}
+export function fishCount(g: Game): number {
+  return FISH_LIST.reduce((sum, fish) => sum + has(g.bag, fish.id), 0);
+}
+export function canCook(g: Game, dish: Dish): boolean {
+  return Object.entries(dish.needs).every(([id, n]) => has(g.bag, id) >= n) && fishCount(g) >= (dish.anyFish ?? 0);
+}
+/** Cooks one of a dish in the farmhouse kitchen. */
+export function cook(g: Game, id: string): Result {
+  const dish = DISHES.find((d) => d.id === id);
+  if (!dish) return fail("No such dish.");
+  if (!canCook(g, dish)) return fail("You do not have what it takes.");
+  for (const [need, n] of Object.entries(dish.needs)) add(g.bag, need, -n);
+  for (const fish of fishCarried(g).slice(0, dish.anyFish ?? 0)) add(g.bag, fish, -1);
+  add(g.bag, dish.id, 1);
+  g.stats.cooked++;
+  return { ok: true, gain: [[dish.id, 1]] };
 }
 
 function fail(msg: string): Result {
@@ -690,6 +833,7 @@ export function perform(g: Game, intent: Intent, held: Held, x: number, y: numbe
   const c = cellOf(x, y);
   const thing = g.tiles[c];
   const gain: [string, number][] = [];
+  let bite: Bite | null = null;
   const take = (id: string, n: number): void => {
     add(g.bag, id, n);
     gain.push([id, n]);
@@ -767,10 +911,14 @@ export function perform(g: Game, intent: Intent, held: Held, x: number, y: numbe
       take(thing.item, 1);
       delete g.tiles[c];
       break;
+    case "fish":
+      bite = castLine(g);
+      break;
     default:
       return fail("");
   }
   g.energy -= cost;
+  if (bite) return { ok: true, bite };
   return gain.length ? { ok: true, gain } : { ok: true };
 }
 
@@ -1128,8 +1276,8 @@ export const NPCS: readonly Npc[] = [
       [15 * 60, 40, 11],
     ],
     until: 19 * 60,
-    loves: ["pumpkin", "potato", "hazelnut"],
-    likes: ["wood", "corn", "mushroom", "leek", "beet", "egg"],
+    loves: ["pumpkin", "potato", "hazelnut", "fish_stew"],
+    likes: ["wood", "corn", "mushroom", "leek", "beet", "egg", "trout", "pike", "grilled_fish", "mash"],
     dislikes: ["bluebell", "chamomile", "fibre"],
     rewards: [
       ["wood", 15],
@@ -1181,9 +1329,9 @@ export const NPCS: readonly Npc[] = [
       [16 * 60, 31, 8],
     ],
     until: 20 * 60,
-    loves: ["strawberry", "bluebell", "chamomile", "kale"],
-    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion", "milk"],
-    dislikes: ["stone", "wood", "pinecone"],
+    loves: ["strawberry", "bluebell", "chamomile", "kale", "strawberry_cream", "rosehip_tea"],
+    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion", "milk", "tomato_soup", "leek_soup", "tench"],
+    dislikes: ["stone", "wood", "pinecone", "eel", "catfish"],
     rewards: [
       ["@seeds", 4],
       ["@seeds", 6],
@@ -1234,9 +1382,9 @@ export const NPCS: readonly Npc[] = [
       [17 * 60, 39, 12],
     ],
     until: 19 * 60 + 30,
-    loves: ["melon", "blackberry", "corn", "milk"],
-    likes: ["strawberry", "radish", "pinecone", "hazelnut", "pumpkin"],
-    dislikes: ["leek", "kale", "wild_onion", "mushroom"],
+    loves: ["melon", "blackberry", "corn", "milk", "pumpkin_pie"],
+    likes: ["strawberry", "radish", "pinecone", "hazelnut", "pumpkin", "fried_egg", "minnow", "chowder"],
+    dislikes: ["leek", "kale", "wild_onion", "mushroom", "leek_soup", "eel"],
     rewards: [
       ["blackberry", 3],
       ["fibre", 12],
@@ -1388,8 +1536,11 @@ export const GOALS: readonly Goal[] = [
   { id: "sprinkler", title: "It waters itself", how: "Make a sprinkler at the workbench and set it down.", reward: 100, done: (g) => g.stats.sprinklers >= 1 },
   { id: "eggs", title: "Fresh eggs", how: "Mend the hen house at the workbench, buy a hen at the shop and gather an egg.", reward: 120, done: (g) => g.stats.eggs >= 1 },
   { id: "milk", title: "Milk run", how: "Mend the byre, buy a cow and milk her.", reward: 250, done: (g) => g.stats.milked >= 1 },
+  { id: "fish", title: "First catch", how: "Pick the rod and tap the pond. When the float goes right under, tap to pull.", reward: 60, done: (g) => g.stats.fish >= 1 },
+  { id: "cook", title: "Home cooking", how: "Cook a meal in the farmhouse kitchen.", reward: 80, done: (g) => g.stats.cooked >= 1 },
   { id: "earn", title: "Nest egg", how: "Earn 2,500 coins in all.", reward: 250, done: (g) => g.stats.earned >= 2500 },
   { id: "kinds", title: "A bit of everything", how: "Sell eight different crops.", reward: 400, done: (g) => kindsShipped(g) >= 8 },
+  { id: "angler", title: "Angler", how: "Catch six kinds of fish. They differ by season, weather and hour.", reward: 400, done: (g) => Object.keys(g.stats.caught).length >= 6 },
   { id: "village", title: "Part of the village", how: "Reach three hearts with all three villagers.", reward: 500, done: (g) => leastHearts(g) >= 3 },
   { id: "year", title: "A year at Mossbank", how: "See the first day of your second spring.", reward: 500, done: (g) => g.day >= YEAR_DAYS },
 ];
@@ -1468,7 +1619,8 @@ export function restore(value: unknown): Game | null {
         : { points: 0, talked: false, gifted: false, rewards: 0 };
   }
   const n = (v: unknown): number => (isCount(v) ? v : 0);
-  // A farm saved before there were animals has none, and both sheds still to mend
+  // A farm saved before there were animals has none, and both sheds still to mend; one saved before there
+  // was fishing or a kitchen has caught and cooked nothing
   const savedSheds = isRecord(value.sheds) ? value.sheds : {};
   const shedFrom = (raw: unknown): Shed => (isRecord(raw) ? { built: raw.built === true, hay: Math.floor(n(raw.hay)) } : { built: false, hay: 0 });
   const sheds: Record<AnimalKind, Shed> = { hen: shedFrom(savedSheds.hen), cow: shedFrom(savedSheds.cow) };
@@ -1505,6 +1657,9 @@ export function restore(value: unknown): Game | null {
       gifts: n(stats.gifts),
       eggs: n(stats.eggs),
       milked: n(stats.milked),
+      fish: n(stats.fish),
+      cooked: n(stats.cooked),
+      caught: counts(stats.caught) ?? {},
       earned: n(stats.earned),
       shipped: counts(stats.shipped) ?? {},
     },

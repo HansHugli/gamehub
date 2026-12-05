@@ -5,6 +5,9 @@ import {
   BREEDS,
   CAN_SIZE,
   CROP_LIST,
+  DISHES,
+  ENERGY_COST,
+  FISH_LIST,
   GOALS,
   GRASS,
   H,
@@ -26,18 +29,23 @@ import {
   animalsOf,
   animalsOut,
   buy,
+  canCook,
+  catchFish,
   cellOf,
   claimGoals,
   clockText,
+  cook,
   dateText,
   eat,
   findPath,
+  fishNow,
   fromBin,
   give,
   has,
   heartsOf,
   intentAt,
   isItem,
+  itemOf,
   make,
   milk,
   newGame,
@@ -689,4 +697,173 @@ test("a farm with animals is saved and comes back; one saved before there were a
   assert.equal(odd?.animals[0]?.love, 100);
   const stray = restore({ ...JSON.parse(JSON.stringify(newGame(4))), animals: [{ kind: "hen", name: "Pip", love: 5 }] });
   assert.equal(stray?.animals.length, 0, "no hen without a hen house");
+});
+
+/** The middle of the pond, and a farmer on its bank with a full day ahead. */
+const POND: readonly [number, number] = [7, 30];
+function atPond(seed = 5): Game {
+  const g = newGame(seed);
+  const [bank] = standCells(g, "fish", POND[0], POND[1]);
+  assert.ok(bank !== undefined, "the pond has a bank to stand on");
+  g.px = xOf(bank);
+  g.py = yOf(bank);
+  g.minutes = 10 * 60;
+  return g;
+}
+
+test("with the rod, water is for fishing: a cast costs energy and says what is coming", () => {
+  const g = atPond();
+  assert.equal(intentAt(g, "rod", POND[0], POND[1]), "fish");
+  assert.equal(intentAt(g, "can", POND[0], POND[1]), "refill");
+  assert.equal(intentAt(g, "", POND[0], POND[1]), "none");
+  assert.equal(intentAt(g, "rod", 16, 12), "walk", "the rod does nothing on land");
+  assert.ok(standCells(g, "fish", POND[0], POND[1]).length > 8, "anywhere on the bank will do");
+  const about = fishNow(g).map((fish) => fish.id);
+  for (let i = 0; i < 20; i++) {
+    const before = g.energy;
+    const cast = perform(g, "fish", "rod", POND[0], POND[1]);
+    assert.equal(cast.ok, true);
+    assert.equal(g.energy, before - (ENERGY_COST.fish ?? 0));
+    const bite = cast.bite;
+    assert.ok(bite, "a cast always ends in a bite");
+    assert.ok(about.includes(bite.fish), `${bite.fish} bites at this hour`);
+    assert.ok(bite.wait >= 2 && bite.wait <= 8, "the wait is a few seconds");
+    for (const at of bite.nibbles) assert.ok(at > 0.5 && at < bite.wait - 0.5, "a nibble comes well before the bite");
+    assert.ok(bite.window >= 0.5, "there is time to pull");
+  }
+  assert.equal(has(g.bag, "minnow"), 0, "a cast alone catches nothing");
+  g.energy = 2;
+  assert.equal(perform(g, "fish", "rod", POND[0], POND[1]).ok, false, "too tired to cast");
+});
+
+test("which fish bite depends on the season, the weather and the hour", () => {
+  const g = newGame(1);
+  const ids = (): string[] => fishNow(g).map((fish) => fish.id);
+  g.minutes = 15 * 60;
+  assert.deepEqual(ids(), ["minnow", "perch"], "a spring afternoon");
+  g.minutes = 7 * 60;
+  assert.deepEqual(ids(), ["minnow", "perch", "trout", "tench"], "a clear spring morning");
+  g.weather = "rain";
+  assert.deepEqual(ids(), ["minnow", "perch", "trout", "catfish"], "rain brings the catfish and hides the tench");
+  g.weather = "sun";
+  g.day = SEASON_DAYS;
+  g.minutes = 21 * 60;
+  assert.deepEqual(ids(), ["minnow", "perch", "carp", "eel"], "a summer night");
+  g.day = SEASON_DAYS * 3;
+  g.minutes = 12 * 60;
+  assert.deepEqual(ids(), ["minnow", "char", "pike"], "winter");
+  // every fish can be caught at some time, and something bites at every time
+  const seen = new Set<string>();
+  for (let season = 0; season < 4; season++) {
+    for (const weather of ["sun", "rain"] as const) {
+      for (let minutes = WAKE; minutes < LATE; minutes += 30) {
+        g.day = season * SEASON_DAYS;
+        g.weather = weather;
+        g.minutes = minutes;
+        assert.ok(fishNow(g).length >= 2, "never just the minnow");
+        for (const fish of fishNow(g)) seen.add(fish.id);
+      }
+    }
+  }
+  assert.equal(seen.size, FISH_LIST.length);
+});
+
+test("over many casts the common fish come more often than the rare", () => {
+  const g = atPond(11);
+  g.minutes = 7 * 60;
+  const count: Record<string, number> = {};
+  for (let i = 0; i < 600; i++) {
+    g.energy = MAX_ENERGY;
+    const fish = perform(g, "fish", "rod", POND[0], POND[1]).bite?.fish ?? "";
+    count[fish] = (count[fish] ?? 0) + 1;
+  }
+  assert.ok((count.minnow ?? 0) > (count.trout ?? 0), "minnows outnumber trout");
+  assert.ok((count.trout ?? 0) > (count.tench ?? 0), "trout outnumber golden tench");
+  assert.ok((count.tench ?? 0) > 0, "but a golden tench does turn up");
+});
+
+test("a landed fish goes into the bag and the record", () => {
+  const g = newGame(2);
+  const first = catchFish(g, "perch");
+  assert.equal(first.ok, true);
+  assert.equal(first.first, true);
+  assert.deepEqual(first.gain, [["perch", 1]]);
+  assert.equal(catchFish(g, "perch").first, false);
+  catchFish(g, "minnow");
+  assert.equal(has(g.bag, "perch"), 2);
+  assert.equal(g.stats.fish, 3);
+  assert.deepEqual(g.stats.caught, { perch: 2, minnow: 1 });
+  assert.equal(catchFish(g, "radish").ok, false, "a radish is not a fish");
+  assert.equal(eat(g, "perch").ok, false, "a fish is cooked before it is eaten");
+  assert.deepEqual(claimGoals(g).map((goal) => goal.id), ["fish"]);
+  for (const id of ["carp", "trout", "pike", "eel"]) catchFish(g, id);
+  assert.deepEqual(claimGoals(g).map((goal) => goal.id), ["angler"]);
+});
+
+test("the kitchen turns what is carried into a meal", () => {
+  const g = newGame(2);
+  const dish = (id: string) => DISHES.find((d) => d.id === id)!;
+  assert.equal(canCook(g, dish("omelette")), false);
+  assert.equal(cook(g, "omelette").ok, false);
+  Object.assign(g.bag, { egg: 3, milk: 1 });
+  assert.deepEqual(cook(g, "omelette").gain, [["omelette", 1]]);
+  assert.equal(has(g.bag, "egg"), 1);
+  assert.equal(has(g.bag, "milk"), 0);
+  assert.equal(has(g.bag, "omelette"), 1);
+  assert.equal(cook(g, "omelette").ok, false, "nothing left to make another");
+  assert.equal(cook(g, "soup of stones").ok, false);
+  g.energy = 20;
+  assert.equal(eat(g, "omelette").ok, true);
+  assert.equal(g.energy, 20 + dish("omelette").energy);
+  assert.equal(g.stats.cooked, 1);
+  assert.deepEqual(claimGoals(g).map((goal) => goal.id), ["cook"]);
+});
+
+test("a dish that takes any fish takes the cheapest carried", () => {
+  const g = newGame(2);
+  Object.assign(g.bag, { pike: 1, minnow: 1, perch: 1, potato: 1, wild_onion: 1 });
+  assert.equal(cook(g, "grilled_fish").ok, true);
+  assert.equal(has(g.bag, "minnow"), 0);
+  assert.equal(cook(g, "fish_stew").ok, true);
+  assert.equal(has(g.bag, "perch"), 0);
+  assert.equal(has(g.bag, "pike"), 1, "the pike is kept for last");
+  assert.equal(cook(g, "fish_stew").ok, false, "no potato left");
+  assert.equal(cook(g, "grilled_fish").ok, true);
+  assert.equal(has(g.bag, "pike"), 0);
+  assert.equal(cook(g, "grilled_fish").ok, false, "no fish left");
+});
+
+test("every dish is made of real things, feeds better than they do, and sells for more than they would", () => {
+  const cheapest = Math.min(...FISH_LIST.map((fish) => fish.sell));
+  for (const dish of DISHES) {
+    assert.equal(itemOf(dish.id).kind, "meal");
+    let worth = (dish.anyFish ?? 0) * cheapest;
+    let energy = 0;
+    for (const [id, n] of Object.entries(dish.needs)) {
+      assert.ok(isItem(id), `${dish.name}: ${id}`);
+      worth += itemOf(id).sell * n;
+      energy += itemOf(id).energy * n;
+    }
+    assert.ok(Object.keys(dish.needs).length + (dish.anyFish ?? 0) > 0, `${dish.name} takes something`);
+    assert.ok(dish.sell > worth, `${dish.name} sells for ${dish.sell}, its makings for ${worth}`);
+    assert.ok(dish.energy > energy, `${dish.name} gives ${dish.energy}, its makings ${energy}`);
+  }
+  for (const fish of FISH_LIST) assert.equal(itemOf(fish.id).kind, "fish");
+});
+
+test("fish and meals are saved, and a farm saved before there were any has none", () => {
+  const g = newGame(6);
+  catchFish(g, "trout");
+  catchFish(g, "minnow");
+  cook(g, "grilled_fish");
+  toBin(g, "trout", 1);
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(g))), g);
+  const old = JSON.parse(JSON.stringify(newGame(4))) as Record<string, unknown>;
+  const stats = old.stats as Record<string, unknown>;
+  delete stats.fish;
+  delete stats.cooked;
+  delete stats.caught;
+  assert.deepEqual(restore(old), newGame(4));
+  const odd = restore({ ...JSON.parse(JSON.stringify(g)), stats: { ...g.stats, caught: { trout: 2, kraken: 5, perch: -1 } } });
+  assert.deepEqual(odd?.stats.caught, { trout: 2 });
 });

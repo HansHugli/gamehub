@@ -662,6 +662,226 @@ function drawProduce(pen: Pen, id: string, look: Look): void {
   }
 }
 
+// ---------------------------------------------------------------- fish and meals
+
+interface Scales {
+  body: string;
+  belly: string;
+  fin: string;
+  /** Half its length and half its depth, in pixels. */
+  rx: number;
+  ry: number;
+  stripes?: string;
+  spots?: string;
+  whiskers?: boolean;
+}
+
+/** A fish seen from the side, nose to the left. */
+function drawFish(pen: Pen, s: Scales): void {
+  const cx = 7;
+  const cy = 8.5;
+  const tail = Math.round(cx + s.rx) - 1;
+  // tail and fins first, so the body lies over their roots
+  for (let i = 0; i < 4 && tail + i < 16; i++) pen(s.fin, tail + i, Math.round(cy) - 1 - i, 1, 2 + i * 2);
+  pen(shade(s.fin, 0.8), Math.min(15, tail + 3), Math.round(cy) - 1, 1, 2);
+  pen(s.fin, cx - 1, Math.floor(cy - s.ry) - 1, Math.max(2, Math.round(s.rx * 0.7)), 2);
+  pen(s.fin, cx - 1, Math.ceil(cy + s.ry) - 1, 2, 2);
+  blob(pen, shade(s.body, 0.68), cx, cy + 0.3, s.rx + 0.5, s.ry + 0.5);
+  blob(pen, s.body, cx, cy, s.rx, s.ry);
+  blob(pen, s.belly, cx - 0.3, cy + s.ry * 0.55, s.rx * 0.78, s.ry * 0.45);
+  blob(pen, shade(s.body, 1.3), cx - 0.5, cy - s.ry * 0.5, s.rx * 0.6, Math.max(0.6, s.ry * 0.25));
+  if (s.stripes) for (let x = cx - 1; x <= cx + s.rx - 2; x += 2) pen(s.stripes, x, Math.round(cy - s.ry + 1), 1, Math.max(1, Math.round(s.ry)));
+  if (s.spots) {
+    pen(s.spots, cx, cy - 1);
+    pen(s.spots, cx + 2, cy);
+    pen(s.spots, cx + 3, cy - 1);
+    pen(s.spots, cx + 1, cy - 2);
+  }
+  const nose = Math.round(cx - s.rx);
+  pen("#ffffff", nose + 2, Math.round(cy) - 2);
+  pen("#1c1c22", nose + 2, Math.round(cy) - 1);
+  if (s.whiskers) {
+    pen("#2b2119", nose - 1, Math.round(cy) + 1, 2, 1);
+    pen("#2b2119", nose - 1, Math.round(cy) + 2);
+    pen("#2b2119", nose, Math.round(cy) - 1);
+    pen("#2b2119", nose - 1, Math.round(cy) - 2);
+  }
+}
+
+function drawEel(pen: Pen): void {
+  const top = (x: number): number => 8 + Math.round(Math.sin(x * 0.75) * 2.4);
+  for (let x = 2; x <= 14; x++) pen("#27402f", x, top(x) - 1, 1, 4);
+  for (let x = 2; x <= 14; x++) {
+    pen("#4f7a56", x, top(x), 1, 2);
+    pen("#d9d48a", x, top(x) + 1);
+  }
+  blob(pen, "#27402f", 2.5, top(2) + 1, 2.2, 2.2);
+  blob(pen, "#4f7a56", 2.5, top(2) + 0.8, 1.6, 1.6);
+  pen("#ffffff", 2, top(2));
+  pen("#1c1c22", 2, top(2) + 1);
+  pen("#4f7a56", 15, top(14), 1, 2);
+}
+
+const FISH_ART: Readonly<Record<string, (pen: Pen) => void>> = {
+  minnow: (pen) => drawFish(pen, { body: "#9fb4c4", belly: "#e8eef2", fin: "#7d93a4", rx: 4, ry: 1.9 }),
+  perch: (pen) => drawFish(pen, { body: "#8aa348", belly: "#e9e3b4", fin: "#e0672a", rx: 5, ry: 3, stripes: "#4d6427" }),
+  carp: (pen) => drawFish(pen, { body: "#b98a3a", belly: "#ecd9a0", fin: "#8a5f25", rx: 5.2, ry: 3.6 }),
+  trout: (pen) => drawFish(pen, { body: "#7f9a8a", belly: "#f0c9b8", fin: "#5f7a6a", rx: 5.4, ry: 2.6, spots: "#3c2f2f" }),
+  char: (pen) => drawFish(pen, { body: "#5f86a8", belly: "#f2a08a", fin: "#e88a70", rx: 5.2, ry: 2.7, spots: "#dfeaf4" }),
+  pike: (pen) => drawFish(pen, { body: "#5d7f4a", belly: "#dfe6c0", fin: "#8a6a3a", rx: 6, ry: 2.1, spots: "#c9d68a" }),
+  catfish: (pen) => drawFish(pen, { body: "#5a5560", belly: "#c9c2c8", fin: "#3f3b45", rx: 5.2, ry: 3.1, whiskers: true }),
+  eel: drawEel,
+  tench: (pen) => {
+    drawFish(pen, { body: "#f2b632", belly: "#fde9a0", fin: "#e0842a", rx: 5, ry: 3.3 });
+    pen("#ffffff", 9, 5);
+    pen("#ffffff", 8, 6, 3, 1);
+    pen("#ffffff", 9, 7);
+  },
+};
+
+/** A bowl with something in it, and what floats on top. */
+function drawBowl(pen: Pen, bowl: string, food: string, bits: readonly (readonly [string, number, number, number?, number?])[]): void {
+  blob(pen, shade(bowl, 0.7), 8, 8.5, 7, 3.2);
+  for (let i = 0; i < 5; i++) pen(i === 4 ? shade(bowl, 0.7) : bowl, 2 + i, 9 + i, 12 - i * 2, 1);
+  pen(shade(bowl, 0.7), 6, 14, 4, 1);
+  for (let i = 0; i < 4; i++) pen(shade(bowl, 1.35), 3 + i, 10 + i, 1, 1);
+  blob(pen, shade(bowl, 1.25), 8, 8, 6.4, 2.6);
+  blob(pen, shade(food, 0.82), 8, 8.2, 5.4, 2);
+  blob(pen, food, 8, 7.8, 5, 1.7);
+  for (const [colour, x, y, w = 1, h = 1] of bits) pen(colour, x, y, w, h);
+}
+
+/** A plate, for something to lie on. */
+function drawPlate(pen: Pen): void {
+  blob(pen, "#8d939c", 8, 10.8, 7.4, 4);
+  blob(pen, "#dfe5ec", 8, 10.2, 7, 3.7);
+  blob(pen, "#f7f9fb", 8, 10, 5.4, 2.6);
+}
+
+function steam(pen: Pen, x: number): void {
+  pen("rgba(255,255,255,0.75)", x, 1, 1, 2);
+  pen("rgba(255,255,255,0.75)", x + 1, 3, 1, 2);
+  pen("rgba(255,255,255,0.55)", x + 4, 2, 1, 2);
+}
+
+const DISH_ART: Readonly<Record<string, (pen: Pen) => void>> = {
+  fried_egg: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#e6e0d2", 8, 10.3, 4.6, 2.6);
+    blob(pen, "#ffffff", 7.8, 9.9, 4.2, 2.2);
+    blob(pen, "#d9931f", 8.6, 9.9, 1.9, 1.5);
+    blob(pen, "#f6c23a", 8.5, 9.6, 1.5, 1.1);
+    pen("#fff3c0", 8, 9);
+  },
+  grilled_fish: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#8a5230", 7.5, 10.2, 4.6, 2);
+    blob(pen, "#c9853c", 7.5, 9.9, 4.2, 1.6);
+    for (let i = 0; i < 3; i++) pen("#c9853c", 11 + i, 9 - i, 1, 2 + i * 2);
+    for (let x = 5; x <= 10; x += 2) pen("#5a3219", x, 9, 1, 2);
+    pen("#2b2119", 4, 9);
+    pen("#6fa83c", 3, 12, 2, 1);
+    pen("#f2d04a", 11, 12, 2, 1);
+  },
+  omelette: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#c9972a", 8, 10.4, 5, 2.5);
+    blob(pen, "#f3d04e", 8, 10, 4.6, 2.1);
+    pen("#f7f9fb", 3, 11, 10, 2);
+    pen("#dfe5ec", 3, 13, 10, 1);
+    pen("#c9972a", 4, 11, 8, 1);
+    pen("#fbe68a", 6, 9, 3, 1);
+    pen("#5f9a3a", 7, 10);
+    pen("#5f9a3a", 10, 9);
+  },
+  mash: (pen) =>
+    drawBowl(pen, "#6f8fb8", "#f3e6b8", [
+      ["#fbf3d6", 6, 6, 4, 1],
+      ["#fbf3d6", 7, 5, 2, 1],
+      ["#f2c832", 8, 6, 2, 2],
+      ["#fbe68a", 8, 6],
+    ]),
+  strawberry_cream: (pen) =>
+    drawBowl(pen, "#9ac4dc", "#ffffff", [
+      ["#e5484d", 5, 7, 2, 2],
+      ["#e5484d", 9, 6, 2, 2],
+      ["#c8323a", 7, 8, 2, 1],
+      ["#e5484d", 11, 8],
+      ["#4f9a3a", 6, 6],
+      ["#4f9a3a", 10, 5],
+    ]),
+  fish_stew: (pen) => {
+    drawBowl(pen, "#b9763f", "#c9853c", [
+      ["#f4ede0", 5, 7, 3, 1],
+      ["#f4ede0", 9, 8, 2, 1],
+      ["#e9d27a", 8, 6, 2, 2],
+      ["#5f9a3a", 11, 7],
+      ["#5f9a3a", 6, 9],
+    ]);
+    steam(pen, 6);
+  },
+  tomato_soup: (pen) => {
+    drawBowl(pen, "#e6ebf0", "#d8432e", [
+      ["#f6c9b8", 6, 7, 3, 1],
+      ["#f6c9b8", 8, 8, 3, 1],
+      ["#4f9a3a", 9, 6, 2, 1],
+    ]);
+    steam(pen, 7);
+  },
+  chowder: (pen) => {
+    drawBowl(pen, "#7a9a5a", "#f1e3a8", [
+      ["#f2c832", 5, 7, 2, 1],
+      ["#f2c832", 9, 6, 2, 1],
+      ["#f2c832", 10, 8],
+      ["#f4ede0", 7, 8, 2, 1],
+      ["#5f9a3a", 8, 7],
+    ]);
+    steam(pen, 6);
+  },
+  roast_roots: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#7a2448", 5.5, 10, 2.2, 1.9);
+    blob(pen, "#a03060", 5.4, 9.7, 1.8, 1.5);
+    blob(pen, "#d9cdb4", 9.5, 9.3, 2.4, 1.9);
+    blob(pen, "#f6eedd", 9.4, 9, 2, 1.5);
+    pen("#b06aa0", 9, 8, 2, 1);
+    blob(pen, "#8a5a32", 8, 12, 1.5, 1.1);
+    pen("#b98a4a", 7, 11);
+    pen("#5f9a3a", 12, 11, 2, 1);
+  },
+  pumpkin_pie: (pen) => {
+    drawPlate(pen);
+    blob(pen, "#a8733f", 8, 10, 5.6, 3);
+    blob(pen, "#d9a45a", 8, 9.6, 5.2, 2.6);
+    blob(pen, "#c96a1f", 8, 9.6, 4, 1.9);
+    blob(pen, "#e98a2a", 8, 9.3, 3.6, 1.5);
+    blob(pen, "#ffffff", 8, 9, 1.3, 0.9);
+    pen("#f4ede0", 8, 8);
+  },
+  leek_soup: (pen) => {
+    drawBowl(pen, "#e6ebf0", "#b9d98a", [
+      ["#e9f2c8", 5, 7, 2, 1],
+      ["#6fa83c", 8, 6, 2, 1],
+      ["#6fa83c", 10, 8, 2, 1],
+      ["#e9f2c8", 7, 8, 2, 1],
+    ]);
+    steam(pen, 7);
+  },
+  rosehip_tea: (pen) => {
+    pen("#8d939c", 3, 6, 9, 9);
+    pen("#f1f4f7", 4, 6, 7, 8);
+    pen("#c9d2dc", 9, 7, 2, 7);
+    pen("#8d939c", 12, 8, 2, 1);
+    pen("#8d939c", 14, 9, 1, 3);
+    pen("#8d939c", 12, 12, 2, 1);
+    pen("#b8323a", 4, 6, 7, 2);
+    pen("#e0574a", 5, 6, 5, 1);
+    pen("#e5484d", 6, 10, 2, 2);
+    pen("#4f9a3a", 7, 9);
+    steam(pen, 5);
+  },
+};
+
 function drawHandle(pen: Pen): void {
   for (let i = 0; i < 9; i++) {
     pen("#6e4a26", 3 + i, 13 - i, 2, 1);
@@ -670,6 +890,22 @@ function drawHandle(pen: Pen): void {
 }
 
 const DRAWN: Readonly<Record<string, (pen: Pen) => void>> = {
+  ...FISH_ART,
+  ...DISH_ART,
+  // the rod as it is held, with its line out in the water
+  pole: (pen) => {
+    for (let i = 0; i < 12; i++) pen(i < 3 ? "#5a3a1e" : "#a8733f", 1 + i, 14 - i, i < 3 ? 2 : 1, 1);
+    pen("#7d8794", 4, 12, 2, 2);
+    pen("#c9d2dc", 4, 12);
+  },
+  rod: (pen) => {
+    for (let i = 0; i < 12; i++) pen(i < 3 ? "#5a3a1e" : "#a8733f", 1 + i, 14 - i, i < 3 ? 2 : 1, 1);
+    pen("#7d8794", 4, 12, 2, 2);
+    pen("#c9d2dc", 4, 12);
+    pen("#dfe6ee", 13, 3, 1, 7);
+    pen("#e5484d", 12, 10, 3, 2);
+    pen("#ffffff", 12, 12, 3, 1);
+  },
   hen: (pen) => drawHen(pen, HEN_COATS[0]!, 0),
   cow: (pen) => {
     pen("#3a2e2a", 2, 4, 3, 3);
