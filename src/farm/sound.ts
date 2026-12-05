@@ -3,9 +3,13 @@
 // A browser lets a page make sound only after a touch, so the first touch wakes the sound.
 // A phone set to silent stays silent.
 //
+// The music (its notes are in music.ts) is played through the same clock, with its own volume.
+//
 // A phone can also leave the sound dead after the page was away (a locked screen, another app):
 // it may say it is running and play nothing. So the sound is made anew on the first touch after
 // the page comes back, and whenever its clock is found standing still.
+
+import { playNote, trackOf } from "./music.ts";
 
 export type Sound =
   | "step"
@@ -276,6 +280,22 @@ let seenClock = 0;
 let stuckSince: number | null = null;
 const lastPlayed = new Map<Sound, number>();
 
+/** The music has its own volume and its own switch: it does not pass through the sounds' volume. */
+const MUSIC = 0.5;
+/** How far ahead of the clock notes are set to play, and how often more are set, in seconds. */
+const AHEAD = 0.6;
+const EVERY = 0.15;
+let music: GainNode | null = null;
+let band: GainNode | null = null;
+let musicOn = true;
+/** The season whose tune is playing, or null for none yet. */
+let tune: number | null = null;
+let calm = false;
+/** The half beat of the tune that comes next, and when on the audio clock it is due. */
+let step = 0;
+let dueAt = 0;
+let ticking = false;
+
 function level(node: GainNode, value: number, over: number): void {
   if (!live) return;
   node.gain.cancelScheduledValues(live.currentTime);
@@ -308,6 +328,27 @@ function build(now: number): void {
   source.connect(low).connect(high).connect(rain).connect(master);
   source.start();
   level(rain, raining ? RAIN : 0, 0.4);
+  // the music: the players, a soft echo of them, and the volume
+  music = ctx.createGain();
+  music.gain.value = musicOn ? MUSIC : 0;
+  music.connect(ctx.destination);
+  band = ctx.createGain();
+  band.connect(music);
+  const echo = ctx.createDelay(1);
+  echo.delayTime.value = 0.31;
+  const again = ctx.createGain();
+  again.gain.value = 0.3;
+  const far = ctx.createGain();
+  far.gain.value = 0.3;
+  band.connect(echo);
+  echo.connect(again).connect(echo);
+  echo.connect(far).connect(music);
+  // a new clock starts at nothing: the tune goes on from where it was
+  dueAt = 0;
+  if (!ticking) {
+    ticking = true;
+    window.setInterval(tick, EVERY * 1000);
+  }
   stale = false;
   seenAt = now;
   seenClock = ctx.currentTime;
@@ -321,6 +362,8 @@ function drop(): void {
   live = null;
   master = null;
   rain = null;
+  music = null;
+  band = null;
   if (old && old.state !== "closed") void old.close().catch(() => undefined);
 }
 
@@ -367,6 +410,46 @@ export function isMuted(): boolean {
 export function setMuted(value: boolean): void {
   muted = value;
   if (master) level(master, muted ? 0 : MASTER, 0.02);
+}
+
+/** Sets the notes of the next moments to play. Runs a few times a second for as long as the page lives. */
+function tick(): void {
+  if (!live || !band || live.state !== "running" || !musicOn || tune === null) return;
+  const now = live.currentTime;
+  // just begun, or fallen behind while the page was away: pick up from now
+  if (dueAt < now) dueAt = now + 0.1;
+  const track = trackOf(tune, calm);
+  while (dueAt < now + AHEAD) {
+    for (const note of track.steps[step % track.steps.length] ?? []) playNote(live, band, note, dueAt);
+    dueAt += track.stepTime;
+    step++;
+  }
+}
+
+export function isMusicOn(): boolean {
+  return musicOn;
+}
+export function setMusicOn(value: boolean): void {
+  if (value && !musicOn) {
+    step = 0;
+    dueAt = 0;
+  }
+  musicOn = value;
+  if (music) level(music, musicOn ? MUSIC : 0, 0.08);
+}
+
+/** Which season's tune to play, and whether to play it the calm way of the night and the rain. A new season starts its tune from the top. */
+export function setTune(season: number, quiet: boolean): void {
+  calm = quiet;
+  if (season === tune) return;
+  tune = season;
+  step = 0;
+}
+
+/** Stops the tune for some seconds, as for the night, then starts it from the top. */
+export function restTune(seconds: number): void {
+  step = 0;
+  dueAt = live ? live.currentTime + seconds : 0;
 }
 
 /** Turns the sound of rain up or down. */

@@ -81,10 +81,13 @@ import {
   type Morning,
   type Npc,
 } from "./game.ts";
-import { isMuted, play, setHidden, setMuted, setRain, wake, type Sound } from "./sound.ts";
+import { isMusicOn, isMuted, play, restTune, setHidden, setMusicOn, setMuted, setRain, setTune, wake, type Sound } from "./sound.ts";
 
 const SAVE_KEY = "gamehub.farm.game.v1";
 const SOUND_KEY = "gamehub.farm.sound.v1";
+const MUSIC_KEY = "gamehub.farm.music.v1";
+/** From this minute of the day the music is played the calm way. */
+const EVENING = 20 * 60;
 /** Ten minutes of the farm's day pass in five seconds. */
 const MINUTES_PER_SECOND = 2;
 /** Tiles a second. */
@@ -770,6 +773,12 @@ function showMorning(m: Morning): void {
 /** Rain can be heard; snow falls without a sound. */
 function weatherSound(): void {
   setRain(g.weather === "rain" && seasonOf(g.day) !== 3);
+  tuneNow();
+}
+
+/** The season's tune, played the calm way at night and when it rains or snows. */
+function tuneNow(): void {
+  setTune(seasonOf(g.day), g.weather === "rain" || g.minutes >= EVENING);
 }
 
 /** The night: a fade, then the morning's news. */
@@ -780,6 +789,8 @@ function endDay(passedOut: boolean): void {
   fishing = null;
   hero.path = [];
   play("sleep");
+  // the tune stops for the night and starts again once the morning has been rung in
+  restTune(3);
   fadeEl.classList.add("on");
   window.setTimeout(() => {
     const before = seasonOf(g.day);
@@ -806,7 +817,7 @@ const HELP: readonly string[] = [
   "Pick the rod and tap the pond to cast. The float may twitch as a fish tries the bait: wait. When it goes right under, tap to pull, and be quick with the better fish. Which fish bite depends on the season, the weather and the hour; rain brings them on.",
   "Tap the farmhouse and choose Cook to make a meal from what you carry. A fish has to be cooked before it is eaten. A meal gives far more energy than its makings and sells for more.",
   "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
-  "Sound can be turned off in Menu. A phone set to silent stays silent.",
+  "There is a tune for each season, played more quietly at night and in the rain. Sound and music can each be turned off in Menu. A phone set to silent stays silent.",
 ];
 
 function openHelp(): void {
@@ -888,6 +899,14 @@ function openMenu(): void {
         },
       },
       {
+        label: isMusicOn() ? "Music: on" : "Music: off",
+        act: () => {
+          setMusicOn(!isMusicOn());
+          stored.set(MUSIC_KEY, isMusicOn() ? "on" : "off");
+          openMenu();
+        },
+      },
+      {
         label: "Start over",
         act: () =>
           openSheet("Start over", [h("p", "", "This ends the farm you have and begins a new one on the first day of spring. It cannot be undone.")], [
@@ -921,6 +940,7 @@ function startOver(): void {
   settle();
   changed();
   save();
+  restTune(0.5);
   welcome();
 }
 
@@ -1327,6 +1347,7 @@ function update(dt: number): void {
       endDay(true);
       return;
     }
+    tuneNow();
     paintHud();
   }
   updateHero(dt);
@@ -1817,6 +1838,7 @@ document.addEventListener("visibilitychange", () => {
 });
 // A browser lets a page make sound only once it has been touched
 setMuted(stored.get(SOUND_KEY) === "off");
+setMusicOn(stored.get(MUSIC_KEY) !== "off");
 weatherSound();
 for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) document.addEventListener(type, wake, { capture: true, passive: true });
 window.addEventListener("pagehide", () => {
