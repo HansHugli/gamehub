@@ -36,7 +36,7 @@ export const WOODS = 3;
 /** Under a building, the bin, the bench or the well. */
 export const BUILT = 4;
 
-export type PlaceId = "house" | "bin" | "bench" | "shop" | "well" | "cottage1" | "cottage2";
+export type PlaceId = "house" | "bin" | "bench" | "shop" | "well" | "cottage1" | "cottage2" | "coop" | "barn";
 
 export interface Place {
   id: PlaceId;
@@ -56,6 +56,8 @@ export const PLACES: readonly Place[] = [
   { id: "well", x: 38, y: 10, w: 1, h: 1, at: [] },
   { id: "cottage1", x: 31, y: 15, w: 4, h: 4, at: [] },
   { id: "cottage2", x: 41, y: 15, w: 4, h: 4, at: [] },
+  { id: "coop", x: 15, y: 3, w: 3, h: 3, at: [[16, 6]] },
+  { id: "barn", x: 21, y: 3, w: 4, h: 3, at: [[22, 6], [23, 6]] },
 ];
 
 /** Where the farmer stands each morning: in front of the farmhouse door. */
@@ -67,6 +69,8 @@ export interface World {
   farm: Uint8Array;
   /** 1 on the meadow south of the village, where wild things come up. */
   wild: Uint8Array;
+  /** 1 on the grass of the yard by the sheds, where the animals go about. */
+  yard: Uint8Array;
   /** The index in PLACES of what stands on a tile, or -1. */
   place: Int8Array;
 }
@@ -88,6 +92,7 @@ function buildWorld(): World {
   const ground = new Uint8Array(W * H);
   const farm = new Uint8Array(W * H);
   const wild = new Uint8Array(W * H);
+  const yard = new Uint8Array(W * H);
   const place = new Int8Array(W * H).fill(-1);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -121,14 +126,16 @@ function buildWorld(): World {
       if (ground[c] !== GRASS) continue;
       if (x <= 27 && y >= 10) farm[c] = 1;
       if (x >= 30 && y >= 21) wild[c] = 1;
+      if (x >= 14 && x <= 27 && y <= 7) yard[c] = 1;
     }
   }
-  return { ground, farm, wild, place };
+  return { ground, farm, wild, yard, place };
 }
 
 export const WORLD: World = buildWorld();
 const FARM_CELLS: readonly number[] = Array.from(WORLD.farm.keys()).filter((c) => WORLD.farm[c] === 1);
 const WILD_CELLS: readonly number[] = Array.from(WORLD.wild.keys()).filter((c) => WORLD.wild[c] === 1);
+export const YARD_CELLS: readonly number[] = Array.from(WORLD.yard.keys()).filter((c) => WORLD.yard[c] === 1);
 
 export function placeAt(x: number, y: number): Place | null {
   if (!inside(x, y)) return null;
@@ -168,7 +175,7 @@ export const CROP_LIST: readonly Crop[] = [
   { id: "kale", name: "Kale", seasons: [3], days: 6, regrow: 0, seed: 40, sell: 100, energy: 12 },
 ];
 
-export type ItemKind = "seed" | "gear" | "crop" | "forage" | "material" | "upgrade";
+export type ItemKind = "seed" | "gear" | "crop" | "produce" | "forage" | "material" | "upgrade";
 
 export interface Item {
   id: string;
@@ -201,9 +208,17 @@ const OTHER_ITEMS: readonly Item[] = [
   { id: "wood", name: "Wood", kind: "material", sell: 4, energy: 0 },
   { id: "stone", name: "Stone", kind: "material", sell: 4, energy: 0 },
   { id: "fibre", name: "Fibre", kind: "material", sell: 2, energy: 0 },
+  { id: "hay", name: "Hay", kind: "material", sell: 3, energy: 0 },
+  { id: "egg", name: "Egg", kind: "produce", sell: 30, energy: 10 },
+  { id: "milk", name: "Milk", kind: "produce", sell: 90, energy: 20 },
   { id: "sprinkler", name: "Sprinkler", kind: "gear", sell: 60, energy: 0 },
   { id: "sprinkler2", name: "Tall sprinkler", kind: "gear", sell: 200, energy: 0 },
   { id: "bigcan", name: "Big watering can", kind: "upgrade", sell: 0, energy: 0 },
+  // never carried: a hen and a cow are bought, a shed is mended
+  { id: "hen", name: "Hen", kind: "upgrade", sell: 0, energy: 0 },
+  { id: "cow", name: "Cow", kind: "upgrade", sell: 0, energy: 0 },
+  { id: "coop", name: "Hen house", kind: "upgrade", sell: 0, energy: 0 },
+  { id: "barn", name: "Byre", kind: "upgrade", sell: 0, energy: 0 },
 ];
 
 const CROPS = new Map<string, Crop>(CROP_LIST.map((crop) => [crop.id, crop]));
@@ -233,12 +248,18 @@ export function sellPrice(id: string): number {
 
 /** What the workbench makes, and from what. */
 export interface Recipe {
+  /** An item, or a shed ("coop", "barn") to mend. */
   makes: string;
+  /** How many it makes at a time; one when left out. */
+  count?: number;
   needs: Readonly<Record<string, number>>;
 }
 export const RECIPES: readonly Recipe[] = [
   { makes: "sprinkler", needs: { stone: 8, wood: 4 } },
   { makes: "sprinkler2", needs: { stone: 20, wood: 12, fibre: 10 } },
+  { makes: "hay", count: 2, needs: { fibre: 3 } },
+  { makes: "coop", needs: { wood: 30, stone: 10 } },
+  { makes: "barn", needs: { wood: 60, stone: 30 } },
 ];
 /** How far a sprinkler waters: the tiles round it, or two tiles out for a tall one. */
 export function reachOf(item: string): number {
@@ -300,10 +321,59 @@ export interface Stats {
   gathered: number;
   sprinklers: number;
   gifts: number;
+  /** Eggs gathered, and times a cow was milked. */
+  eggs: number;
+  milked: number;
   earned: number;
   /** Sold, by the bin or at the shop, by item. */
   shipped: Record<string, number>;
 }
+
+export type AnimalKind = "hen" | "cow";
+
+export interface Animal {
+  id: number;
+  kind: AnimalKind;
+  name: string;
+  /** How fond it is of the farmer, 0 to 100. */
+  love: number;
+  /** It ate last night. */
+  fed: boolean;
+  petted: boolean;
+  /** A cow with milk to give today. */
+  ready: boolean;
+}
+
+export interface Shed {
+  /** Mended, and fit to keep animals in. */
+  built: boolean;
+  /** Hay in the trough. */
+  hay: number;
+}
+
+export interface Breed {
+  kind: AnimalKind;
+  name: string;
+  /** The place it lives in, which is also what is mended at the workbench. */
+  shed: "coop" | "barn";
+  price: number;
+  /** How many the shed holds. */
+  room: number;
+  gives: string;
+  names: readonly string[];
+}
+
+export const BREEDS: Readonly<Record<AnimalKind, Breed>> = {
+  hen: { kind: "hen", name: "Hen", shed: "coop", price: 250, room: 4, gives: "egg", names: ["Pip", "Nettle", "Biscuit", "Clover", "Dot", "Midge"] },
+  cow: { kind: "cow", name: "Cow", shed: "barn", price: 900, room: 3, gives: "milk", names: ["Bramble", "Hazel", "Dumpling", "Marigold", "Butter"] },
+};
+export const MAX_LOVE = 100;
+export const HAY_PRICE = 10;
+/** Eggs left lying in the yard before the hens stop laying. */
+export const MAX_EGGS = 8;
+/** The animals are out in the yard between these minutes of the day, unless it rains. */
+export const ANIMALS_OUT = 7 * 60;
+export const ANIMALS_IN = 18 * 60;
 
 export interface Game {
   v: 1;
@@ -327,6 +397,8 @@ export interface Game {
   stats: Stats;
   /** Goals reached, by id. */
   goals: string[];
+  animals: Animal[];
+  sheds: Record<AnimalKind, Shed>;
 }
 
 function rnd(g: Game): number {
@@ -389,8 +461,10 @@ export function newGame(seed: number): Game {
     bin: {},
     tiles: {},
     friends: {},
-    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, gathered: 0, sprinklers: 0, gifts: 0, earned: 0, shipped: {} },
+    stats: { tilled: 0, planted: 0, harvested: 0, chopped: 0, mined: 0, gathered: 0, sprinklers: 0, gifts: 0, eggs: 0, milked: 0, earned: 0, shipped: {} },
     goals: [],
+    animals: [],
+    sheds: { hen: { built: false, hay: 0 }, cow: { built: false, hay: 0 } },
   };
   for (const npc of NPCS) g.friends[npc.id] = { points: 0, talked: false, gifted: false, rewards: 0 };
   // The farm has gone wild, but for a patch by the house that was kept clear
@@ -506,7 +580,9 @@ export type Intent =
   | "bed"
   | "bin"
   | "bench"
-  | "shop";
+  | "shop"
+  | "coop"
+  | "barn";
 
 /** What is held: "" for empty hands, "hoe", "can", or the id of an item in the bag. */
 export type Held = string;
@@ -523,7 +599,7 @@ export function intentAt(g: Game, held: Held, x: number, y: number): Intent {
   const place = placeAt(x, y);
   if (place) {
     if (place.id === "house") return "bed";
-    if (place.id === "bin" || place.id === "bench" || place.id === "shop") return place.id;
+    if (place.id === "bin" || place.id === "bench" || place.id === "shop" || place.id === "coop" || place.id === "barn") return place.id;
     return "none";
   }
   const c = cellOf(x, y);
@@ -562,7 +638,7 @@ export function intentAt(g: Game, held: Held, x: number, y: number): Intent {
 export function standCells(g: Game, intent: Intent, x: number, y: number): number[] {
   if (intent === "none") return [];
   if (intent === "walk") return walkable(g, x, y) ? [cellOf(x, y)] : [];
-  if (intent === "bed" || intent === "bin" || intent === "bench" || intent === "shop") {
+  if (intent === "bed" || intent === "bin" || intent === "bench" || intent === "shop" || intent === "coop" || intent === "barn") {
     return (placeAt(x, y)?.at ?? []).filter(([ax, ay]) => walkable(g, ax, ay)).map(([ax, ay]) => cellOf(ax, ay));
   }
   if (intent === "refill") return shoreOf(g, x, y);
@@ -656,6 +732,7 @@ export function perform(g: Game, intent: Intent, held: Held, x: number, y: numbe
     case "gather":
       if (thing?.k !== "forage") return fail("");
       take(thing.item, 1);
+      if (thing.item === "egg") g.stats.eggs++;
       delete g.tiles[c];
       g.stats.gathered++;
       break;
@@ -723,11 +800,15 @@ export interface Offer {
   price: number;
 }
 
-/** What the shop has today: seeds for the season, a sprinkler, and the big can until it is bought. */
+/** What the shop has today: seeds for the season, a sprinkler, hay, animals for a mended shed with room, and the big can until it is bought. */
 export function shopStock(g: Game): Offer[] {
   const season = seasonOf(g.day);
   const offers: Offer[] = CROP_LIST.filter((crop) => crop.seasons.includes(season)).map((crop) => ({ id: `${crop.id}_seed`, price: crop.seed }));
   offers.push({ id: "sprinkler", price: 300 });
+  offers.push({ id: "hay", price: HAY_PRICE });
+  for (const breed of Object.values(BREEDS)) {
+    if (g.sheds[breed.kind].built && animalsOf(g, breed.kind).length < breed.room) offers.push({ id: breed.kind, price: breed.price });
+  }
   if (g.canSize < BIG_CAN_SIZE) offers.push({ id: "bigcan", price: 600 });
   return offers;
 }
@@ -736,12 +817,17 @@ export function buy(g: Game, id: string, n: number): Result {
   const offer = shopStock(g).find((o) => o.id === id);
   if (!offer || n < 1) return fail("The shop does not have that.");
   if (!shopOpen(g)) return fail("The shop is shut.");
-  if (id === "bigcan") n = 1;
+  const breed = id === "hen" || id === "cow" ? BREEDS[id] : null;
+  if (id === "bigcan" || breed) n = 1;
   if (g.coins < offer.price * n) return fail("Not enough coins.");
   g.coins -= offer.price * n;
   if (id === "bigcan") {
     g.canSize = BIG_CAN_SIZE;
     g.water = BIG_CAN_SIZE;
+  } else if (breed) {
+    const taken = new Set(g.animals.map((animal) => animal.name));
+    const name = breed.names.find((free) => !taken.has(free)) ?? breed.name;
+    g.animals.push({ id: 1 + Math.max(0, ...g.animals.map((animal) => animal.id)), kind: breed.kind, name, love: 10, fed: false, petted: false, ready: false });
   } else add(g.bag, id, n);
   return { ok: true };
 }
@@ -782,13 +868,111 @@ export function binValue(g: Game): number {
 export function canMake(g: Game, recipe: Recipe): boolean {
   return Object.entries(recipe.needs).every(([id, n]) => has(g.bag, id) >= n);
 }
+/** The kind of animal whose shed a recipe mends, if that is what it does. */
+function mends(makes: string): AnimalKind | null {
+  return Object.values(BREEDS).find((breed) => breed.shed === makes)?.kind ?? null;
+}
+/** What the workbench offers: everything but the mending of a shed that is already mended. */
+export function recipesFor(g: Game): Recipe[] {
+  return RECIPES.filter((recipe) => {
+    const kind = mends(recipe.makes);
+    return !kind || !g.sheds[kind].built;
+  });
+}
 export function make(g: Game, makes: string): Result {
-  const recipe = RECIPES.find((r) => r.makes === makes);
+  const recipe = recipesFor(g).find((r) => r.makes === makes);
   if (!recipe) return fail("No such thing to make.");
   if (!canMake(g, recipe)) return fail("You do not have what it takes.");
   for (const [id, n] of Object.entries(recipe.needs)) add(g.bag, id, -n);
-  add(g.bag, makes, 1);
-  return { ok: true, gain: [[makes, 1]] };
+  const kind = mends(makes);
+  if (kind) {
+    g.sheds[kind].built = true;
+    return { ok: true };
+  }
+  add(g.bag, makes, recipe.count ?? 1);
+  return { ok: true, gain: [[makes, recipe.count ?? 1]] };
+}
+
+// ---------------------------------------------------------------- the animals
+//
+// Hens live in the hen house and cows in the byre, once each is mended at the workbench.
+// Each animal eats one hay a night from its shed's trough. A hen that ate lays an egg in the
+// yard in the morning; a cow that ate has milk to give that day. A stroke a day makes an animal
+// fonder, a hungry night less so, and a fond animal sometimes gives double.
+
+export function animalsOf(g: Game, kind: AnimalKind): Animal[] {
+  return g.animals.filter((animal) => animal.kind === kind);
+}
+export function animalHearts(animal: Animal): number {
+  return Math.floor(animal.love / 20);
+}
+/** Whether the animals are out in the yard or in their sheds. */
+export function animalsOut(g: Game): boolean {
+  return g.weather !== "rain" && g.minutes >= ANIMALS_OUT && g.minutes < ANIMALS_IN;
+}
+function generous(g: Game, animal: Animal): boolean {
+  return rnd(g) < Math.max(0, animal.love - 40) / 120;
+}
+
+/** One stroke a day counts. */
+export function pet(g: Game, id: number): Result {
+  const animal = g.animals.find((a) => a.id === id);
+  if (!animal) return fail("");
+  if (animal.petted) return fail(`${animal.name} has had a fuss made of them today.`);
+  animal.petted = true;
+  animal.love = Math.min(MAX_LOVE, animal.love + 8);
+  return { ok: true };
+}
+
+export function milk(g: Game, id: number): Result {
+  const animal = g.animals.find((a) => a.id === id);
+  if (!animal || animal.kind !== "cow") return fail("");
+  if (!animal.ready) return fail(animal.fed ? `${animal.name} has been milked today.` : `${animal.name} went hungry last night and has no milk.`);
+  const n = generous(g, animal) ? 2 : 1;
+  animal.ready = false;
+  add(g.bag, "milk", n);
+  g.stats.milked++;
+  return { ok: true, gain: [["milk", n]] };
+}
+
+/** Puts hay from the bag into a shed's trough. */
+export function addHay(g: Game, kind: AnimalKind, n: number): Result {
+  if (!g.sheds[kind].built) return fail("It needs mending first.");
+  if (n < 1 || has(g.bag, "hay") < n) return fail("You do not have that much hay.");
+  add(g.bag, "hay", -n);
+  g.sheds[kind].hay += n;
+  return { ok: true };
+}
+
+/** The animals' night: they eat, and those that ate lay or fill with milk. */
+function animalsNight(g: Game): { eggs: number; hungry: number } {
+  let eggs = 0;
+  let hungry = 0;
+  let lying = YARD_CELLS.filter((c) => g.tiles[c]?.k === "forage").length;
+  for (const animal of g.animals) {
+    const shed = g.sheds[animal.kind];
+    animal.petted = false;
+    animal.ready = false;
+    animal.fed = shed.hay > 0;
+    if (!animal.fed) {
+      animal.love = Math.max(0, animal.love - 8);
+      hungry++;
+      continue;
+    }
+    shed.hay--;
+    animal.love = Math.min(MAX_LOVE, animal.love + 1);
+    if (animal.kind === "cow") animal.ready = true;
+    else {
+      for (let n = generous(g, animal) ? 2 : 1; n > 0 && lying < MAX_EGGS; n--) {
+        const c = freeCell(g, YARD_CELLS);
+        if (c < 0) break;
+        g.tiles[c] = { k: "forage", item: "egg" };
+        lying++;
+        eggs++;
+      }
+    }
+  }
+  return { eggs, hungry };
 }
 
 // ---------------------------------------------------------------- the night
@@ -807,6 +991,10 @@ export interface Morning {
   withered: number;
   newSeason: boolean;
   passedOut: boolean;
+  /** Eggs laid in the yard. */
+  eggs: number;
+  /** Animals that had no hay. */
+  hungry: number;
 }
 
 /** Ends the day, in bed or not, and begins the next. */
@@ -862,12 +1050,13 @@ export function sleep(g: Game, passedOut: boolean): Morning {
   g.minutes = WAKE;
   g.px = HOME[0];
   g.py = HOME[1];
+  const { eggs, hungry } = animalsNight(g);
   nature(g, season);
   for (const friend of Object.values(g.friends)) {
     friend.talked = false;
     friend.gifted = false;
   }
-  return { day: g.day, weather: g.weather, earned, sold: shipped, grew, withered, newSeason: season !== before, passedOut };
+  return { day: g.day, weather: g.weather, earned, sold: shipped, grew, withered, newSeason: season !== before, passedOut, eggs, hungry };
 }
 
 const MAX_FORAGE = 8;
@@ -885,7 +1074,8 @@ function nature(g: Game, season: number): void {
   let forage = 0;
   for (const [key, thing] of Object.entries(g.tiles)) {
     if (thing.k === "tree" && WORLD.wild[Number(key)] === 1) trees++;
-    if (thing.k !== "forage") continue;
+    // eggs in the yard wait to be gathered
+    if (thing.k !== "forage" || WORLD.yard[Number(key)] === 1) continue;
     if (rnd(g) < 0.35) delete g.tiles[Number(key)];
     else forage++;
   }
@@ -939,7 +1129,7 @@ export const NPCS: readonly Npc[] = [
     ],
     until: 19 * 60,
     loves: ["pumpkin", "potato", "hazelnut"],
-    likes: ["wood", "corn", "mushroom", "leek", "beet"],
+    likes: ["wood", "corn", "mushroom", "leek", "beet", "egg"],
     dislikes: ["bluebell", "chamomile", "fibre"],
     rewards: [
       ["wood", 15],
@@ -992,7 +1182,7 @@ export const NPCS: readonly Npc[] = [
     ],
     until: 20 * 60,
     loves: ["strawberry", "bluebell", "chamomile", "kale"],
-    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion"],
+    likes: ["blackberry", "rosehip", "tomato", "melon", "wild_onion", "milk"],
     dislikes: ["stone", "wood", "pinecone"],
     rewards: [
       ["@seeds", 4],
@@ -1044,7 +1234,7 @@ export const NPCS: readonly Npc[] = [
       [17 * 60, 39, 12],
     ],
     until: 19 * 60 + 30,
-    loves: ["melon", "blackberry", "corn"],
+    loves: ["melon", "blackberry", "corn", "milk"],
     likes: ["strawberry", "radish", "pinecone", "hazelnut", "pumpkin"],
     dislikes: ["leek", "kale", "wild_onion", "mushroom"],
     rewards: [
@@ -1196,6 +1386,8 @@ export const GOALS: readonly Goal[] = [
   { id: "clear", title: "Clear the land", how: "Fell five trees and break five rocks.", reward: 80, done: (g) => g.stats.chopped >= 5 && g.stats.mined >= 5 },
   { id: "friend", title: "Good neighbour", how: "Reach two hearts with a villager.", reward: 150, done: (g) => mostHearts(g) >= 2 },
   { id: "sprinkler", title: "It waters itself", how: "Make a sprinkler at the workbench and set it down.", reward: 100, done: (g) => g.stats.sprinklers >= 1 },
+  { id: "eggs", title: "Fresh eggs", how: "Mend the hen house at the workbench, buy a hen at the shop and gather an egg.", reward: 120, done: (g) => g.stats.eggs >= 1 },
+  { id: "milk", title: "Milk run", how: "Mend the byre, buy a cow and milk her.", reward: 250, done: (g) => g.stats.milked >= 1 },
   { id: "earn", title: "Nest egg", how: "Earn 2,500 coins in all.", reward: 250, done: (g) => g.stats.earned >= 2500 },
   { id: "kinds", title: "A bit of everything", how: "Sell eight different crops.", reward: 400, done: (g) => kindsShipped(g) >= 8 },
   { id: "village", title: "Part of the village", how: "Reach three hearts with all three villagers.", reward: 500, done: (g) => leastHearts(g) >= 3 },
@@ -1276,6 +1468,16 @@ export function restore(value: unknown): Game | null {
         : { points: 0, talked: false, gifted: false, rewards: 0 };
   }
   const n = (v: unknown): number => (isCount(v) ? v : 0);
+  // A farm saved before there were animals has none, and both sheds still to mend
+  const savedSheds = isRecord(value.sheds) ? value.sheds : {};
+  const shedFrom = (raw: unknown): Shed => (isRecord(raw) ? { built: raw.built === true, hay: Math.floor(n(raw.hay)) } : { built: false, hay: 0 });
+  const sheds: Record<AnimalKind, Shed> = { hen: shedFrom(savedSheds.hen), cow: shedFrom(savedSheds.cow) };
+  const animals: Animal[] = [];
+  for (const raw of Array.isArray(value.animals) ? value.animals : []) {
+    if (!isRecord(raw) || (raw.kind !== "hen" && raw.kind !== "cow") || typeof raw.name !== "string") continue;
+    if (!sheds[raw.kind].built || animals.filter((animal) => animal.kind === raw.kind).length >= BREEDS[raw.kind].room) continue;
+    animals.push({ id: animals.length + 1, kind: raw.kind, name: raw.name.slice(0, 20), love: Math.min(MAX_LOVE, n(raw.love)), fed: raw.fed === true, petted: raw.petted === true, ready: raw.kind === "cow" && raw.ready === true });
+  }
   const g: Game = {
     v: 1,
     rng: rng >>> 0,
@@ -1301,10 +1503,14 @@ export function restore(value: unknown): Game | null {
       gathered: n(stats.gathered),
       sprinklers: n(stats.sprinklers),
       gifts: n(stats.gifts),
+      eggs: n(stats.eggs),
+      milked: n(stats.milked),
       earned: n(stats.earned),
       shipped: counts(stats.shipped) ?? {},
     },
     goals: Array.isArray(value.goals) ? value.goals.filter((id): id is string => typeof id === "string" && GOALS.some((goal) => goal.id === id)) : [],
+    animals,
+    sheds,
   };
   // A farmer saved inside something solid starts the day at the door instead
   if (!walkable(g, g.px, g.py)) {

@@ -2,6 +2,10 @@
 //
 // A browser lets a page make sound only after a touch, so the first touch wakes the sound.
 // A phone set to silent stays silent.
+//
+// A phone can also leave the sound dead after the page was away (a locked screen, another app):
+// it may say it is running and play nothing. So the sound is made anew on the first touch after
+// the page comes back, and whenever its clock is found standing still.
 
 export type Sound =
   | "step"
@@ -30,7 +34,9 @@ export type Sound =
   | "sour"
   | "goal"
   | "sleep"
-  | "morning";
+  | "morning"
+  | "cluck"
+  | "moo";
 
 interface Tone {
   /** Hertz at the start, and at the end when it slides. */
@@ -70,7 +76,7 @@ const knock = (at: number): Part[] => [
 
 /** Each sound, as the tones and hisses it is made of. */
 export const SOUNDS: Readonly<Record<Sound, readonly Part[]>> = {
-  step: [{ d: 0.05, v: 0.3, kind: "bandpass", f: 700 }],
+  step: [{ d: 0.05, v: 0.15, kind: "bandpass", f: 700 }],
   till: [
     { d: 0.13, v: 0.35, kind: "lowpass", f: 650, to: 250 },
     { f: 120, to: 60, d: 0.11, v: 0.3 },
@@ -153,6 +159,17 @@ export const SOUNDS: Readonly<Record<Sound, readonly Part[]>> = {
     { f: C5, d: 0.4, at: 0.52, v: 0.14 },
     { f: 392, d: 0.8, at: 0.78, v: 0.14 },
   ],
+  cluck: [
+    { f: 620, to: 880, d: 0.05, v: 0.2, wave: "square" },
+    { f: 700, to: 940, d: 0.05, at: 0.09, v: 0.2, wave: "square" },
+    { f: 760, to: 520, d: 0.09, at: 0.19, v: 0.2, wave: "square" },
+    { d: 0.04, v: 0.12, kind: "bandpass", f: 1800 },
+  ],
+  moo: [
+    { f: 150, to: 118, d: 0.62, v: 0.26, wave: "sawtooth" },
+    { f: 302, to: 236, d: 0.6, v: 0.1, wave: "triangle" },
+    { d: 0.6, v: 0.06, kind: "lowpass", f: 500, swell: 0.1 },
+  ],
   morning: [
     { f: C5, d: 0.2, v: 0.14, wave: "triangle" },
     { f: E5, d: 0.2, at: 0.14, v: 0.14, wave: "triangle" },
@@ -196,6 +213,7 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, name: Sound, whe
       filter.frequency.setValueAtTime(part.f, start);
       if (part.to) filter.frequency.exponentialRampToValueAtTime(part.to, end);
       source.connect(filter).connect(gain);
+      source.onended = () => gain.disconnect();
       source.start(start, Math.random() * 0.5);
       source.stop(end + 0.02);
     } else {
@@ -204,6 +222,7 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, name: Sound, whe
       osc.frequency.setValueAtTime(part.f, start);
       if (part.to) osc.frequency.exponentialRampToValueAtTime(part.to, end);
       osc.connect(gain);
+      osc.onended = () => gain.disconnect();
       osc.start(start);
       osc.stop(end + 0.02);
     }
@@ -214,12 +233,20 @@ export function schedule(ctx: BaseAudioContext, out: AudioNode, name: Sound, whe
 
 const MASTER = 1;
 const RAIN = 0.12;
+/** A clock that has stood still across touches this many milliseconds apart is dead. */
+const DEAD_AFTER = 1200;
 
 let live: AudioContext | null = null;
 let master: GainNode | null = null;
 let rain: GainNode | null = null;
 let muted = false;
 let raining = false;
+/** The page was away since the sound was made: the sound may be dead, whatever it says. */
+let stale = false;
+/** When the clock was last looked at, what it read, and since when it has not moved. */
+let seenAt = 0;
+let seenClock = 0;
+let stuckSince: number | null = null;
 const lastPlayed = new Map<Sound, number>();
 
 function level(node: GainNode, value: number, over: number): void {
@@ -228,31 +255,74 @@ function level(node: GainNode, value: number, over: number): void {
   node.gain.setTargetAtTime(value, live.currentTime, over);
 }
 
-/** Call from a touch. The first makes the sound; any later one wakes it if the browser put it to sleep. */
-export function wake(): void {
-  if (typeof AudioContext === "undefined") return;
-  if (!live) {
-    live = new AudioContext();
-    master = live.createGain();
-    master.gain.value = muted ? 0 : MASTER;
-    master.connect(live.destination);
-    // rain: a hiss that runs all the time, turned up when it rains
-    rain = live.createGain();
-    rain.gain.value = 0;
-    const source = live.createBufferSource();
-    source.buffer = hiss(live);
-    source.loop = true;
-    const low = live.createBiquadFilter();
-    low.type = "lowpass";
-    low.frequency.value = 2400;
-    const high = live.createBiquadFilter();
-    high.type = "highpass";
-    high.frequency.value = 500;
-    source.connect(low).connect(high).connect(rain).connect(master);
-    source.start();
-    level(rain, raining ? RAIN : 0, 0.4);
+/** Makes the sound: one volume for everything, and rain that runs all the time, turned up when it rains. */
+function build(now: number): void {
+  let ctx: AudioContext;
+  try {
+    ctx = new AudioContext();
+  } catch {
+    return; // the browser has none to give just now: the next touch asks again
   }
-  if (live.state !== "running" && !document.hidden) void live.resume().catch(() => undefined);
+  live = ctx;
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : MASTER;
+  master.connect(ctx.destination);
+  rain = ctx.createGain();
+  rain.gain.value = 0;
+  const source = ctx.createBufferSource();
+  source.buffer = hiss(ctx);
+  source.loop = true;
+  const low = ctx.createBiquadFilter();
+  low.type = "lowpass";
+  low.frequency.value = 2400;
+  const high = ctx.createBiquadFilter();
+  high.type = "highpass";
+  high.frequency.value = 500;
+  source.connect(low).connect(high).connect(rain).connect(master);
+  source.start();
+  level(rain, raining ? RAIN : 0, 0.4);
+  stale = false;
+  seenAt = now;
+  seenClock = ctx.currentTime;
+  stuckSince = null;
+  lastPlayed.clear();
+}
+
+/** Throws the sound away, so that the next touch makes it anew. */
+function drop(): void {
+  const old = live;
+  live = null;
+  master = null;
+  rain = null;
+  if (old && old.state !== "closed") void old.close().catch(() => undefined);
+}
+
+/** True when the sound was asked to run and its clock still stands where it stood a while ago. */
+function dead(now: number): boolean {
+  if (!live) return false;
+  if (live.state === "closed") return true;
+  if (now - seenAt < 400) return false; // the same touch: too soon to tell
+  const moved = live.state === "running" && live.currentTime > seenClock;
+  seenAt = now;
+  seenClock = live.currentTime;
+  if (moved) {
+    stuckSince = null;
+    return false;
+  }
+  if (stuckSince === null) {
+    stuckSince = now;
+    return false;
+  }
+  return now - stuckSince >= DEAD_AFTER;
+}
+
+/** Call from every touch. The first makes the sound; a later one wakes it, or makes it anew if it has died. */
+export function wake(): void {
+  if (typeof AudioContext === "undefined" || document.hidden) return;
+  const now = performance.now();
+  if (live && (stale || dead(now))) drop();
+  if (!live) build(now);
+  if (live && live.state !== "running") void live.resume().catch(() => undefined);
 }
 
 export function play(name: Sound): void {
@@ -278,9 +348,12 @@ export function setRain(on: boolean): void {
   if (rain) level(rain, on ? RAIN : 0, 0.5);
 }
 
-/** A page that is not on screen makes no sound. */
+/**
+ * A page that is not on screen makes no sound. Once it has been away the sound is not trusted:
+ * the next touch makes it anew, which is the one thing a phone always allows.
+ */
 export function setHidden(hidden: boolean): void {
-  if (!live) return;
-  if (hidden) void live.suspend().catch(() => undefined);
-  else void live.resume().catch(() => undefined);
+  if (!hidden || !live) return;
+  stale = true;
+  if (live.state === "running") void live.suspend().catch(() => undefined);
 }

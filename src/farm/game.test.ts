@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   BIG_CAN_SIZE,
+  BREEDS,
   CAN_SIZE,
   CROP_LIST,
   GOALS,
@@ -18,7 +19,12 @@ import {
   W,
   WAKE,
   WORLD,
+  YARD_CELLS,
+  addHay,
   advance,
+  animalHearts,
+  animalsOf,
+  animalsOut,
   buy,
   cellOf,
   claimGoals,
@@ -33,9 +39,12 @@ import {
   intentAt,
   isItem,
   make,
+  milk,
   newGame,
   npcSpot,
   perform,
+  pet,
+  recipesFor,
   restore,
   seasonOf,
   sell,
@@ -507,4 +516,177 @@ test("a saved game comes back as it was, and anything else is turned away", () =
   assert.deepEqual(odd?.bag, { radish: 2 });
   assert.deepEqual([odd?.px, odd?.py], [...HOME], "saved inside the house, the farmer starts at the door");
   assert.ok(H > 0);
+});
+
+/** A farm with both sheds mended, coins to spend and the shop open. */
+function stockFarm(seed = 3): Game {
+  const g = newGame(seed);
+  g.bag.wood = 90;
+  g.bag.stone = 40;
+  assert.ok(make(g, "coop").ok);
+  assert.ok(make(g, "barn").ok);
+  g.coins = 5000;
+  g.minutes = 10 * 60;
+  return g;
+}
+function eggsLying(g: Game): number {
+  return YARD_CELLS.filter((c) => g.tiles[c]?.k === "forage").length;
+}
+
+test("the sheds stand in the yard, can be reached, and are mended at the workbench", () => {
+  const g = newGame(3);
+  assert.equal(intentAt(g, "", 16, 4), "coop");
+  assert.equal(intentAt(g, "hoe", 22, 5), "barn");
+  assert.deepEqual(standCells(g, "coop", 16, 4), [cellOf(16, 6)]);
+  assert.ok(findPath(g, HOME[0], HOME[1], standCells(g, "barn", 22, 4)));
+  assert.ok(YARD_CELLS.length > 30);
+  for (const c of YARD_CELLS) assert.ok(walkable(g, xOf(c), yOf(c)) && WORLD.farm[c] === 0);
+  g.minutes = 10 * 60;
+  g.coins = 5000;
+  assert.ok(!shopStock(g).some((offer) => offer.id === "hen" || offer.id === "cow"));
+  assert.equal(buy(g, "hen", 1).ok, false, "nowhere to keep her");
+  assert.equal(make(g, "coop").ok, false, "no wood");
+  g.bag.wood = 30;
+  g.bag.stone = 10;
+  assert.ok(make(g, "coop").ok);
+  assert.equal(g.sheds.hen.built, true);
+  assert.equal(has(g.bag, "wood"), 0);
+  assert.equal(has(g.bag, "coop"), 0, "a shed is not carried");
+  assert.ok(!recipesFor(g).some((recipe) => recipe.makes === "coop"));
+  assert.equal(make(g, "coop").ok, false, "mended once");
+  assert.ok(shopStock(g).some((offer) => offer.id === "hen"));
+  assert.ok(!shopStock(g).some((offer) => offer.id === "cow"));
+});
+
+test("animals are bought one at a time until the shed is full", () => {
+  const g = stockFarm();
+  assert.ok(buy(g, "hen", 3).ok);
+  assert.equal(g.animals.length, 1, "one at a time");
+  assert.equal(g.coins, 5000 - BREEDS.hen.price);
+  assert.equal(has(g.bag, "hen"), 0);
+  for (let n = 1; n < BREEDS.hen.room; n++) assert.ok(buy(g, "hen", 1).ok);
+  assert.equal(buy(g, "hen", 1).ok, false, "no more room");
+  assert.ok(buy(g, "cow", 1).ok);
+  assert.equal(animalsOf(g, "hen").length, BREEDS.hen.room);
+  assert.equal(animalsOf(g, "cow").length, 1);
+  assert.equal(new Set(g.animals.map((animal) => animal.name)).size, g.animals.length, "each has its own name");
+  assert.equal(new Set(g.animals.map((animal) => animal.id)).size, g.animals.length);
+});
+
+test("a hen that ate lays an egg in the yard; a hungry one does not, and likes the farmer less", () => {
+  const g = stockFarm();
+  buy(g, "hen", 1);
+  buy(g, "hen", 1);
+  const [first, second] = g.animals;
+  assert.ok(first && second);
+  assert.equal(addHay(g, "hen", 1).ok, false, "no hay in the bag");
+  assert.ok(buy(g, "hay", 5).ok);
+  assert.ok(addHay(g, "hen", 1).ok);
+  assert.equal(has(g.bag, "hay"), 4);
+  const morning = sleep(g, false);
+  assert.equal(morning.eggs, 1);
+  assert.equal(morning.hungry, 1);
+  assert.equal(g.sheds.hen.hay, 0);
+  assert.equal(first.fed, true);
+  assert.equal(second.fed, false);
+  assert.equal(first.love, 11);
+  assert.equal(second.love, 2);
+  assert.equal(eggsLying(g), 1);
+  const cell = YARD_CELLS.find((c) => g.tiles[c]?.k === "forage");
+  assert.ok(cell !== undefined);
+  assert.equal(intentAt(g, "hoe", xOf(cell), yOf(cell)), "gather");
+  const got = perform(g, "gather", "", xOf(cell), yOf(cell));
+  assert.deepEqual(got.gain, [["egg", 1]]);
+  assert.equal(g.stats.eggs, 1);
+  assert.ok(claimGoals(g).some((goal) => goal.id === "eggs"));
+});
+
+test("eggs wait in the yard to be gathered, and the hens stop laying when it is full of them", () => {
+  const g = stockFarm();
+  for (let n = 0; n < 4; n++) buy(g, "hen", 1);
+  g.bag.hay = 200;
+  addHay(g, "hen", 200);
+  sleep(g, false);
+  assert.equal(eggsLying(g), 4);
+  for (let night = 0; night < 10; night++) sleep(g, false);
+  assert.equal(eggsLying(g), 8);
+  assert.equal(g.sheds.hen.hay, 200 - 4 * 11);
+});
+
+test("a cow that ate gives milk once that day; a stroke a day makes any animal fonder", () => {
+  const g = stockFarm();
+  buy(g, "cow", 1);
+  const cow = g.animals[0];
+  assert.ok(cow);
+  assert.match(milk(g, cow.id).msg ?? "", /hungry/);
+  g.bag.hay = 3;
+  assert.ok(addHay(g, "cow", 3).ok);
+  assert.equal(addHay(g, "cow", 1).ok, false);
+  sleep(g, false);
+  assert.equal(cow.ready, true);
+  const got = milk(g, cow.id);
+  assert.deepEqual(got.gain, [["milk", 1]]);
+  assert.equal(has(g.bag, "milk"), 1);
+  assert.match(milk(g, cow.id).msg ?? "", /milked today/);
+  assert.equal(g.stats.milked, 1);
+  const before = cow.love;
+  assert.ok(pet(g, cow.id).ok);
+  assert.equal(cow.love, before + 8);
+  assert.equal(pet(g, cow.id).ok, false, "once a day");
+  assert.equal(pet(g, 99).ok, false);
+  sleep(g, false);
+  assert.ok(pet(g, cow.id).ok);
+  assert.equal(animalHearts(cow), Math.floor(cow.love / 20));
+  cow.love = 100;
+  let doubles = 0;
+  for (let day = 0; day < 40; day++) {
+    cow.ready = true;
+    if (milk(g, cow.id).gain?.[0]?.[1] === 2) doubles++;
+  }
+  assert.ok(doubles > 5 && doubles < 35, "a fond cow gives double about half the time");
+  assert.ok(claimGoals(g).some((goal) => goal.id === "milk"));
+});
+
+test("the animals are out by day and in at night and in the rain", () => {
+  const g = newGame(3);
+  assert.equal(animalsOut(g), false, "not at six");
+  g.minutes = 12 * 60;
+  assert.equal(animalsOut(g), true);
+  g.weather = "rain";
+  assert.equal(animalsOut(g), false);
+  g.weather = "sun";
+  g.minutes = 19 * 60;
+  assert.equal(animalsOut(g), false);
+});
+
+test("hay is made from fibre, two at a time", () => {
+  const g = newGame(3);
+  g.bag.fibre = 3;
+  assert.deepEqual(make(g, "hay").gain, [["hay", 2]]);
+  assert.equal(has(g.bag, "hay"), 2);
+  assert.equal(has(g.bag, "fibre"), 0);
+});
+
+test("a farm with animals is saved and comes back; one saved before there were animals gets empty sheds", () => {
+  const g = stockFarm();
+  buy(g, "hen", 1);
+  buy(g, "cow", 1);
+  g.bag.hay = 6;
+  addHay(g, "hen", 3);
+  addHay(g, "cow", 3);
+  sleep(g, false);
+  pet(g, 1);
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(g))), g);
+  const old = JSON.parse(JSON.stringify(newGame(4))) as Record<string, unknown>;
+  delete old.animals;
+  delete old.sheds;
+  const stats = old.stats as Record<string, unknown>;
+  delete stats.eggs;
+  delete stats.milked;
+  assert.deepEqual(restore(old), newGame(4));
+  const odd = restore({ ...JSON.parse(JSON.stringify(g)), animals: [{ kind: "dragon", name: "Smoke" }, { kind: "hen", name: "Pip", love: 999 }, 7] });
+  assert.equal(odd?.animals.length, 1);
+  assert.equal(odd?.animals[0]?.love, 100);
+  const stray = restore({ ...JSON.parse(JSON.stringify(newGame(4))), animals: [{ kind: "hen", name: "Pip", love: 5 }] });
+  assert.equal(stray?.animals.length, 0, "no hen without a hen house");
 });

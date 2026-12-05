@@ -1,6 +1,7 @@
 import { lockPage, stored } from "../shell.ts";
-import { DOWN, LEFT, RIGHT, UP, cropArt, iconArt, iconCopy, landArt, noise, personArt, type Dress, type Land, type Sprite } from "./art.ts";
+import { DOWN, LEFT, RIGHT, UP, animalArt, cropArt, iconArt, iconCopy, landArt, noise, personArt, type Dress, type Land, type Sprite } from "./art.ts";
 import {
+  BREEDS,
   BUILT,
   CROP_LIST,
   GOALS,
@@ -9,14 +10,18 @@ import {
   NPCS,
   PATH,
   PLACES,
-  RECIPES,
   SEASONS,
   TREE_AGE,
   W,
   WATER,
   WOODS,
   WORLD,
+  YARD_CELLS,
+  addHay,
   advance,
+  animalHearts,
+  animalsOf,
+  animalsOut,
   binValue,
   buy,
   canMake,
@@ -36,12 +41,15 @@ import {
   isRipe,
   itemOf,
   make,
+  milk,
   newGame,
   npcOf,
   npcSpot,
   perform,
+  pet,
   placeAt,
   reachOf,
+  recipesFor,
   restore,
   seasonOf,
   sell,
@@ -56,6 +64,8 @@ import {
   xOf,
   yOf,
   yearOf,
+  type Animal,
+  type AnimalKind,
   type Game,
   type Held,
   type Intent,
@@ -133,9 +143,11 @@ let asleep = false;
 interface Job {
   x: number;
   y: number;
-  intent: Intent | "talk";
+  intent: Intent | "talk" | "tend";
   held: Held;
   npc?: string;
+  /** The animal to make a fuss of. */
+  animal?: number;
 }
 let jobs: Job[] = [];
 
@@ -171,8 +183,69 @@ interface Walker {
 }
 const walkers: Walker[] = NPCS.map((npc) => ({ npc, fx: 0, fy: 0, cx: 0, cy: 0, path: [], dir: DOWN, phase: 0, hidden: true }));
 
+/** A hen or a cow as it is drawn. In its shed it is not drawn at all. */
+interface Critter {
+  id: number;
+  kind: AnimalKind;
+  /** Which of its kind it is, for the colour of its coat. */
+  which: number;
+  fx: number;
+  fy: number;
+  /** The tile it is on, or is stepping onto. */
+  cx: number;
+  cy: number;
+  left: boolean;
+  phase: number;
+  /** Seconds it stands before it wanders on. */
+  rest: number;
+  hidden: boolean;
+}
+let critters: Critter[] = [];
+/** Tiles a second. */
+const CRITTER_SPEED: Readonly<Record<AnimalKind, number>> = { hen: 1.7, cow: 0.9 };
+
+/** The tile in front of a shed's door, where its animals come out and go in. */
+function doorOf(kind: AnimalKind, id: number): readonly [number, number] {
+  const doors = PLACES.find((place) => place.id === BREEDS[kind].shed)?.at ?? [];
+  return doors[id % Math.max(1, doors.length)] ?? [g.px, g.py];
+}
+
+/** Whether an animal may stand on a tile: open grass of the yard that nobody else is on. */
+function yardFree(x: number, y: number, self: Critter | null): boolean {
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  const c = cellOf(x, y);
+  if (WORLD.yard[c] !== 1 || g.tiles[c] || !walkable(g, x, y)) return false;
+  if (x === g.px && y === g.py) return false;
+  return !critters.some((other) => other !== self && !other.hidden && other.cx === x && other.cy === y);
+}
+
+/**
+ * Makes the animals on the screen the animals of the game. Ones already there stay where they are,
+ * unless everyone is being put in place; new ones start in the yard by day, and indoors otherwise.
+ */
+function syncCritters(everyone = false): void {
+  const out = animalsOut(g);
+  const before = everyone ? [] : critters;
+  critters = [];
+  const count: Record<AnimalKind, number> = { hen: 0, cow: 0 };
+  for (const animal of g.animals) {
+    const which = count[animal.kind]++;
+    const old = before.find((critter) => critter.id === animal.id && critter.kind === animal.kind);
+    if (old) {
+      old.which = which;
+      critters.push(old);
+      continue;
+    }
+    const free = out ? YARD_CELLS.filter((c) => yardFree(xOf(c), yOf(c), null)) : [];
+    const cell = free[Math.floor(Math.random() * free.length)];
+    const [x, y] = cell === undefined ? doorOf(animal.kind, animal.id) : [xOf(cell), yOf(cell)];
+    critters.push({ id: animal.id, kind: animal.kind, which, fx: x, fy: y, cx: x, cy: y, left: Math.random() < 0.5, phase: 0, rest: Math.random() * 3, hidden: cell === undefined });
+  }
+}
+
 /** Puts everyone where the hour says they should be, with no walking. */
 function settle(): void {
+  syncCritters(true);
   hero.fx = g.px;
   hero.fy = g.py;
   hero.path = [];
@@ -221,6 +294,7 @@ function heldText(): string {
   if (held === "") return "Empty hands. Tap to walk. Tap a tree, a rock or weeds to clear them.";
   if (held === "hoe") return "Hoe. Tap grass on your farm to dig it, or drag to dig a row.";
   if (held === "can") return `Watering can, ${g.water} of ${g.canSize}. Tap dug soil to water it. Tap the pond to fill up.`;
+  if (held === "hay") return "Hay. Each animal eats one a night. Tap the hen house or the byre to put it in the trough.";
   const item = itemOf(held);
   if (item.kind === "seed" && item.crop) {
     const crop = cropOf(item.crop);
@@ -245,7 +319,7 @@ function paintHud(): void {
   coinsEl.textContent = g.coins.toLocaleString("en");
 }
 
-const KIND_ORDER: readonly ItemKind[] = ["seed", "gear", "crop", "forage", "material"];
+const KIND_ORDER: readonly ItemKind[] = ["seed", "gear", "crop", "produce", "forage", "material"];
 /** What is carried, in the order the belt and the sheets show it. */
 function carried(): string[] {
   return Object.keys(g.bag)
@@ -384,17 +458,27 @@ function openShop(tab: "buy" | "sell"): void {
   if (tab === "buy") {
     for (const offer of shopStock(g)) {
       const item = itemOf(offer.id);
-      const one = offer.id === "bigcan";
+      const one = item.kind === "upgrade";
       const crop = item.crop ? cropOf(item.crop) : null;
+      const breed = offer.id === "hen" || offer.id === "cow" ? BREEDS[offer.id] : null;
       const about = crop
         ? `${offer.price} coins. Ripe in ${crop.days} days${crop.regrow ? `, then every ${crop.regrow}` : ""}; sells for ${crop.sell}.`
-        : one
-          ? `${offer.price} coins. Holds twice the water.`
-          : `${offer.price} coins. Waters the tiles round it each morning.`;
+        : breed
+          ? `${offer.price} coins. ${breed.kind === "hen" ? "Lays an egg on a morning after it was fed" : "Has milk on a day after it was fed"}. You have ${animalsOf(g, breed.kind).length} of ${breed.room}.`
+          : offer.id === "hay"
+            ? `${offer.price} coins. Each animal eats one a night.`
+            : offer.id === "bigcan"
+              ? `${offer.price} coins. Holds twice the water.`
+              : `${offer.price} coins. Waters the tiles round it each morning.`;
       const trade = (n: number): void => {
         const result = buy(g, offer.id, n);
         if (!result.ok) say(result.msg ?? "");
         play(result.ok ? "coin" : "no");
+        if (result.ok && breed) {
+          syncCritters();
+          play(breed.kind === "hen" ? "cluck" : "moo");
+          say(`${g.animals[g.animals.length - 1]?.name ?? breed.name} has gone up to the farm. Keep hay in the trough.`);
+        }
         paintHud();
         openShop("buy");
       };
@@ -417,6 +501,8 @@ function openShop(tab: "buy" | "sell"): void {
     }
     if (!lines.length) lines.push(h("p", "note", "You have nothing to sell."));
   }
+  if (tab === "buy" && !g.sheds.hen.built) lines.push(h("p", "note", "Mend the old hen house at your workbench and Maren will sell you hens."));
+  else if (tab === "buy" && !g.sheds.cow.built) lines.push(h("p", "note", "Mend the old byre at your workbench and Maren will sell you cows."));
   openSheet("Village shop", [h("p", "", `Maren keeps the shop. You have ${g.coins.toLocaleString("en")} coins.`), tabs, rows(lines)], [{ label: "Done", primary: true }]);
 }
 
@@ -445,18 +531,30 @@ function openBin(): void {
   openSheet("Shipping bin", parts, [{ label: "Done", primary: true }]);
 }
 
+/** What a thing from the workbench is for. */
+function benchText(makes: string): string {
+  if (makes === "hay") return "Feed for the animals: each eats one a night. Makes 2.";
+  if (makes === "coop") return `Mends the old hen house in the yard. It keeps ${BREEDS.hen.room} hens, and the shop then sells them.`;
+  if (makes === "barn") return `Mends the old byre in the yard. It keeps ${BREEDS.cow.room} cows, and the shop then sells them.`;
+  return `Waters the tiles ${reachOf(makes) > 1 ? "two tiles deep round it" : "round it"} each morning.`;
+}
+function needsText(needs: Readonly<Record<string, number>>): string {
+  return Object.entries(needs)
+    .map(([id, n]) => `${n} ${itemOf(id).name.toLowerCase()} (you have ${has(g.bag, id)})`)
+    .join(", ");
+}
+
 function openBench(): void {
-  const lines = RECIPES.map((recipe) => {
-    const needs = Object.entries(recipe.needs)
-      .map(([id, n]) => `${n} ${itemOf(id).name.toLowerCase()} (you have ${has(g.bag, id)})`)
-      .join(", ");
-    const reach = reachOf(recipe.makes) > 1 ? "two tiles deep round it" : "round it";
-    return line(recipe.makes, itemOf(recipe.makes).name, `Waters the tiles ${reach} each morning. Takes ${needs}.`, [
+  const lines = recipesFor(g).map((recipe) => {
+    const shed = recipe.makes === "coop" || recipe.makes === "barn";
+    const carried = has(g.bag, recipe.makes);
+    return line(recipe.makes, carried ? `${itemOf(recipe.makes).name} (${carried})` : itemOf(recipe.makes).name, `${benchText(recipe.makes)} Takes ${needsText(recipe.needs)}.`, [
       button(
-        "Make",
+        shed ? "Mend" : "Make",
         () => {
           const result = make(g, recipe.makes);
           if (!result.ok) say(result.msg ?? "");
+          else if (shed) say(`The ${itemOf(recipe.makes).name.toLowerCase()} is mended. Maren sells ${recipe.makes === "coop" ? "hens" : "cows"} at the shop.`);
           play(result.ok ? "make" : "no");
           openBench();
         },
@@ -466,6 +564,86 @@ function openBench(): void {
     ]);
   });
   openSheet("Workbench", [h("p", "", "Wood, stone and fibre from clearing the land become things for the farm."), rows(lines)], [{ label: "Done", primary: true }]);
+}
+
+function fondText(animal: Animal): string {
+  const hearts = animalHearts(animal);
+  return "♥".repeat(hearts) + "♡".repeat(5 - hearts);
+}
+function voiceOf(kind: AnimalKind): Sound {
+  return kind === "hen" ? "cluck" : "moo";
+}
+
+/** The hen house or the byre: its trough, and who lives in it. */
+function openShed(kind: AnimalKind): void {
+  const breed = BREEDS[kind];
+  const shed = g.sheds[kind];
+  const title = itemOf(breed.shed).name;
+  const many = kind === "hen" ? "hens" : "cows";
+  if (!shed.built) {
+    const needs = recipesFor(g).find((recipe) => recipe.makes === breed.shed)?.needs ?? {};
+    openSheet(
+      title,
+      [
+        h("p", "", kind === "hen" ? `The old hen house has half fallen in. Mended, it keeps ${breed.room} hens, and a hen that is fed leaves an egg in the yard.` : `The old byre has lost half its roof. Mended, it keeps ${breed.room} cows, and a cow that is fed has milk every day.`),
+        h("p", "note", `Mending it at the workbench by the farmhouse takes ${needsText(needs)}.`),
+      ],
+      [{ label: "Close", primary: true }],
+    );
+    return;
+  }
+  const animals = animalsOf(g, kind);
+  const mine = has(g.bag, "hay");
+  const fill = (n: number): void => {
+    const result = addHay(g, kind, n);
+    if (!result.ok) say(result.msg ?? "");
+    play(result.ok ? "drop" : "no");
+    openShed(kind);
+  };
+  const enough = !animals.length ? "Nobody to eat it yet." : shed.hay < animals.length ? `Not enough for tonight: the ${many} need ${animals.length}.` : `Enough for ${plural(Math.floor(shed.hay / animals.length), "night")}.`;
+  const trough = [button("Add 1", () => fill(1), false, mine < 1)];
+  if (mine > 1) trough.push(button("All", () => fill(mine)));
+  const parts: Node[] = [h("p", "", `${animals.length} of ${breed.room} ${many} live here. Each eats one hay a night.`), rows([line("hay", `Hay in the trough: ${shed.hay}`, `${enough} You carry ${mine}.`, trough)])];
+  if (mine < 1) parts.push(h("p", "note", "Maren sells hay at the shop, and the workbench makes it from fibre."));
+  if (animals.length) {
+    parts.push(h("p", "sub", animalsOut(g) ? "Out in the yard" : "Indoors"));
+    parts.push(
+      rows(
+        animals.map((animal) => {
+          const state = animal.kind === "cow" ? (animal.ready ? "Has milk to give." : animal.fed ? "Milked today." : "Was not fed last night: no milk today.") : animal.fed ? "Fed and well." : "Was not fed last night: no egg today.";
+          const actions = [
+            button(
+              "Pet",
+              () => {
+                if (pet(g, animal.id).ok) play(voiceOf(kind));
+                openShed(kind);
+              },
+              false,
+              animal.petted,
+            ),
+          ];
+          if (kind === "cow") {
+            actions.push(
+              button(
+                "Milk",
+                () => {
+                  const result = milk(g, animal.id);
+                  if (result.ok) say(`${animal.name} gives ${plural(result.gain?.[0]?.[1] ?? 1, "pail")} of milk.`);
+                  play(result.ok ? "refill" : "no");
+                  openShed(kind);
+                },
+                false,
+                !animal.ready,
+              ),
+            );
+          }
+          return line(kind, `${animal.name} ${fondText(animal)}`, state, actions);
+        }),
+      ),
+    );
+  }
+  parts.push(h("p", "note", animals.length < breed.room ? `Maren sells ${many} at the village shop for ${breed.price} coins.` : `The ${title.toLowerCase()} is full.`));
+  openSheet(title, parts, [{ label: "Done", primary: true }]);
 }
 
 function heartsText(points: number): string {
@@ -502,6 +680,11 @@ function askSleep(): void {
   parts.push(h("p", "note", worth ? `The bin holds ${worth} coins' worth. It will be paid for in the morning.` : "The shipping bin is empty."));
   const dry = Object.values(g.tiles).filter((thing) => thing.k === "soil" && thing.crop && !thing.wet && !isRipe(thing)).length;
   if (dry) parts.push(h("p", "note", `${plural(dry, "crop is", "crops are")} dry and will not grow tonight.`));
+  for (const breed of Object.values(BREEDS)) {
+    const n = animalsOf(g, breed.kind).length;
+    const hay = g.sheds[breed.kind].hay;
+    if (hay < n) parts.push(h("p", "note", `The ${itemOf(breed.shed).name.toLowerCase()} has ${hay} hay for ${plural(n, breed.name.toLowerCase())}. One without hay gives nothing tomorrow.`));
+  }
   openSheet("Farmhouse", parts, [{ label: "Not yet" }, { label: "Sleep", primary: true, act: () => endDay(false) }]);
 }
 
@@ -514,6 +697,10 @@ function showMorning(m: Morning): void {
   if (m.withered) parts.push(h("p", "", `${plural(m.withered, "crop")} of last season did not last the night.`));
   const ripe = Object.values(g.tiles).filter((thing) => thing.k === "soil" && isRipe(thing)).length;
   if (m.grew || ripe) parts.push(h("p", "", `${plural(m.grew, "crop")} grew in the night${ripe ? `; ${ripe} ${ripe === 1 ? "is" : "are"} ready to pick` : ""}.`));
+  if (m.eggs) parts.push(h("p", "", `The hens laid ${plural(m.eggs, "egg")} in the yard.`));
+  const milky = g.animals.filter((animal) => animal.ready).length;
+  if (milky) parts.push(h("p", "", `${plural(milky, "cow has", "cows have")} milk to give.`));
+  if (m.hungry) parts.push(h("p", "", `${plural(m.hungry, "animal")} had no hay last night and went hungry.`));
   if (m.sold.length) {
     parts.push(h("p", "sub", `The bin paid ${m.earned} coins`));
     parts.push(rows(m.sold.map(([id, n]) => line(id, `${itemOf(id).name} × ${n}`, `${itemOf(id).sell * n} coins`))));
@@ -555,6 +742,7 @@ const HELP: readonly string[] = [
   "Tools use energy, the bar at the top. Pick food on your belt and press Eat, or sleep. Tap the farmhouse to go to bed. At 2 at night you drop where you stand, and wake up tired.",
   "Put what you grow in the bin by the house to be paid in the morning, or sell it at the village shop to the east, open 9 to 6. The shop sells the seeds of the season. A season lasts 14 days, and a crop of the wrong season does not survive it.",
   "The workbench by the bin makes sprinklers from stone and wood. With empty hands, tap a sprinkler to pick it up again.",
+  "East of the farmhouse stand an old hen house and a byre. Mend them at the workbench and the shop sells hens and cows. Tap a shed to put hay in its trough: each animal eats one a night. A hen that was fed leaves an egg in the yard, and a cow that was fed has milk. Tap an animal to make a fuss of it, and to milk a cow; the fonder they are, the more they give. They stay in when it rains and after 6.",
   "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
   "Sound can be turned off in Menu. A phone set to silent stays silent.",
 ];
@@ -588,9 +776,19 @@ function openJournal(): void {
     block.append(row, hearts);
     return block;
   });
+  const beasts = g.animals.map((animal) => {
+    const row = h("p", "goal");
+    const text = h("span");
+    const today = animal.kind === "cow" && animal.ready ? "Has milk to give." : animal.fed ? "Fed and well." : "Was not fed last night.";
+    text.append(h("b", "", animal.name), ` A ${BREEDS[animal.kind].name.toLowerCase()}. ${today}${animal.petted ? " Had a fuss today." : ""}`);
+    row.append(h("i", "hearts", "♥"), text);
+    const block = h("div");
+    block.append(row, h("p", "hearts", fondText(animal)));
+    return block;
+  });
   const kinds = CROP_LIST.filter((crop) => has(g.stats.shipped, crop.id) > 0).length;
   const sums = `Year ${yearOf(g.day)}. ${g.stats.earned.toLocaleString("en")} coins earned, ${plural(g.stats.harvested, "crop")} picked, ${kinds} of ${CROP_LIST.length} kinds sold.`;
-  openSheet("Journal", [h("p", "", sums), h("p", "sub", "Goals"), ...goals, h("p", "sub", "The village"), ...people], [{ label: "Close", primary: true }]);
+  openSheet("Journal", [h("p", "", sums), h("p", "sub", "Goals"), ...goals, h("p", "sub", "The village"), ...people, ...(beasts.length ? [h("p", "sub", "The animals"), ...beasts] : [])], [{ label: "Close", primary: true }]);
 }
 
 function openMenu(): void {
@@ -702,11 +900,61 @@ function talkJob(job: Job): boolean {
   return true;
 }
 
+/** A fuss for an animal in the yard, and the milk of a cow that has some. */
+function tendJob(job: Job): boolean {
+  const critter = critters.find((c) => c.id === job.animal);
+  const animal = g.animals.find((a) => a.id === job.animal);
+  if (!critter || !animal || critter.hidden) {
+    jobs.shift();
+    if (animal) say(`${animal.name} has gone in. Tap the ${itemOf(BREEDS[animal.kind].shed).name.toLowerCase()} to see them.`);
+    return true;
+  }
+  const beside = [
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+    [0, -1],
+  ]
+    .filter(([dx, dy]) => walkable(g, critter.cx + (dx ?? 0), critter.cy + (dy ?? 0)))
+    .map(([dx, dy]) => cellOf(critter.cx + (dx ?? 0), critter.cy + (dy ?? 0)));
+  const path = findPath(g, g.px, g.py, beside);
+  if (!path) {
+    jobs.shift();
+    say("You can't get there.");
+    return true;
+  }
+  if (path.length) {
+    hero.path = path;
+    return true;
+  }
+  // wait for it to finish its step
+  if (critter.fx !== critter.cx || critter.fy !== critter.cy) return false;
+  jobs.shift();
+  face(critter.cx, critter.cy);
+  if (critter.cx !== g.px) critter.left = critter.cx > g.px;
+  const milked = animal.kind === "cow" && animal.ready ? milk(g, animal.id) : null;
+  const stroked = pet(g, animal.id);
+  const got = milked?.ok ? (milked.gain ?? []) : [];
+  got.forEach(([id, n], index) => floats.push({ x: critter.cx, y: critter.cy - 0.3 - index * 0.45, text: `+${n}`, icon: id, age: 0 }));
+  if (stroked.ok) floats.push({ x: critter.cx, y: critter.cy - 0.3 - got.length * 0.45, text: "♥", icon: "", age: 0 });
+  play(voiceOf(animal.kind));
+  if (got.length) play("refill");
+  hero.acting = ACT_TIME;
+  hero.tool = "";
+  critter.rest = Math.max(critter.rest, 1.5);
+  if (got.length) say(`${animal.name} gives milk${stroked.ok ? " and likes the fuss" : ""}. ${fondText(animal)}`);
+  else if (stroked.ok) say(`${animal.name} likes the fuss. ${fondText(animal)}`);
+  else say(stroked.msg ?? "");
+  changed();
+  return true;
+}
+
 /** Takes up the first job: walks towards it, or does it. False when there is nothing to do yet. */
 function nextJob(): boolean {
   const job = jobs[0];
   if (!job) return false;
   if (job.intent === "talk") return talkJob(job);
+  if (job.intent === "tend") return tendJob(job);
   const intent = intentAt(g, job.held, job.x, job.y);
   if (intent !== job.intent) {
     jobs.shift();
@@ -741,6 +989,11 @@ function nextJob(): boolean {
       hero.dir = UP;
       jobs = [];
       openShop("buy");
+      return true;
+    case "coop":
+    case "barn":
+      hero.dir = UP;
+      openShed(intent === "coop" ? "hen" : "cow");
       return true;
   }
   const result = perform(g, intent, job.held, job.x, job.y);
@@ -847,6 +1100,65 @@ function updateWalkers(dt: number): void {
   }
 }
 
+/** By day the animals wander the yard a tile at a time; at dusk and in the rain they walk to their door and go in. */
+function updateCritters(dt: number): void {
+  const out = animalsOut(g);
+  for (const c of critters) {
+    const [doorX, doorY] = doorOf(c.kind, c.id);
+    if (c.hidden) {
+      if (!out) continue;
+      c.hidden = false;
+      [c.cx, c.cy, c.fx, c.fy] = [doorX, doorY, doorX, doorY];
+      c.rest = Math.random() * 1.5;
+    }
+    if (c.fx === c.cx && c.fy === c.cy) {
+      c.phase = 0;
+      // stand still for a farmer on their way over
+      if (jobs[0]?.animal === c.id) continue;
+      let next: number | undefined;
+      if (!out) {
+        if (c.cx === doorX && c.cy === doorY) {
+          c.hidden = true;
+          continue;
+        }
+        next = findPath(g, c.cx, c.cy, [cellOf(doorX, doorY)])?.[0];
+        if (next === undefined) {
+          c.hidden = true;
+          continue;
+        }
+      } else {
+        c.rest -= dt;
+        if (c.rest > 0) continue;
+        const ways = [
+          [0, 1],
+          [1, 0],
+          [-1, 0],
+          [0, -1],
+        ].filter(([dx, dy]) => yardFree(c.cx + (dx ?? 0), c.cy + (dy ?? 0), c));
+        const way = ways[Math.floor(Math.random() * ways.length)];
+        // a hen scurries on as often as not; a cow takes its time
+        c.rest = c.kind === "hen" ? (Math.random() < 0.45 ? 0 : 0.6 + Math.random() * 3.5) : 1.5 + Math.random() * 6;
+        if (!way) continue;
+        next = cellOf(c.cx + (way[0] ?? 0), c.cy + (way[1] ?? 0));
+      }
+      if (xOf(next) !== c.cx) c.left = xOf(next) < c.cx;
+      c.cx = xOf(next);
+      c.cy = yOf(next);
+    }
+    const step = CRITTER_SPEED[c.kind] * (out ? 1 : 1.6) * dt;
+    const dx = c.cx - c.fx;
+    const dy = c.cy - c.fy;
+    if (Math.abs(dx) + Math.abs(dy) <= step) {
+      c.fx = c.cx;
+      c.fy = c.cy;
+    } else {
+      c.fx += Math.sign(dx) * step;
+      c.fy += Math.sign(dy) * step;
+    }
+    c.phase += dt * (c.kind === "hen" ? 9 : 4);
+  }
+}
+
 let clockOwed = 0;
 function update(dt: number): void {
   clockOwed += dt * MINUTES_PER_SECOND;
@@ -862,6 +1174,7 @@ function update(dt: number): void {
   }
   updateHero(dt);
   updateWalkers(dt);
+  updateCritters(dt);
   for (const [cell, left] of struck) {
     if (left <= dt) struck.delete(cell);
     else struck.set(cell, left - dt);
@@ -900,6 +1213,11 @@ function tap(x: number, y: number): Intent | null {
   const walker = walkers.find((w) => !w.hidden && Math.round(w.fx) === x && Math.round(w.fy) === y);
   if (walker) {
     ask([{ x, y, intent: "talk", held, npc: walker.npc.id }]);
+    return null;
+  }
+  const critter = critters.find((c) => !c.hidden && Math.round(c.fx) === x && Math.round(c.fy) === y);
+  if (critter) {
+    ask([{ x, y, intent: "tend", held, animal: critter.id }]);
     return null;
   }
   let intent = intentAt(g, held, x, y);
@@ -1022,7 +1340,7 @@ function drawMarks(now: number): void {
       ctx.beginPath();
       ctx.arc(sx + tile / 2, sy + tile / 2, tile * 0.22, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (job.intent !== "talk") ctx.strokeRect(sx + unit * 1.5, sy + unit * 1.5, tile - unit * 3, tile - unit * 3);
+    } else if (job.intent !== "talk" && job.intent !== "tend") ctx.strokeRect(sx + unit * 1.5, sy + unit * 1.5, tile - unit * 3, tile - unit * 3);
   }
 }
 
@@ -1081,6 +1399,26 @@ function drawThing(x: number, y: number, now: number): void {
 }
 
 const PLACE_ART: Readonly<Record<string, keyof Land>> = { house: "house", shop: "shop", cottage1: "cottage1", cottage2: "cottage2", bin: "bin", bench: "bench", well: "well" };
+
+/** A shed is a ruin until it is mended. */
+function placeArt(id: string): Sprite | null {
+  if (id === "coop") return g.sheds.hen.built ? land.coop : land.coopOld;
+  if (id === "barn") return g.sheds.cow.built ? land.barn : land.barnOld;
+  const art = land[PLACE_ART[id] ?? "bin"];
+  return art instanceof HTMLCanvasElement ? art : null;
+}
+
+function drawCritter(c: Critter): void {
+  const sx = Math.round(c.fx * tile - camX);
+  const sy = Math.round(c.fy * tile - camY);
+  const moving = c.fx !== c.cx || c.fy !== c.cy;
+  const art = animalArt(c.kind, c.which, c.left, moving ? Math.floor(c.phase) % 2 : 0);
+  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  ctx.beginPath();
+  ctx.ellipse(sx + tile / 2, sy + tile - unit * 1.5, unit * (c.kind === "hen" ? 4 : 9), unit * (c.kind === "hen" ? 1.5 : 2.5), 0, 0, Math.PI * 2);
+  ctx.fill();
+  put(art, sx + Math.round((16 - art.width) / 2) * unit, sy + tile - (art.height + 1) * unit);
+}
 
 function drawPerson(art: Sprite, fx: number, fy: number): void {
   const sx = Math.round(fx * tile - camX);
@@ -1204,8 +1542,11 @@ function draw(now: number): void {
     for (let x = Math.max(0, x0 - 1); x <= Math.min(W - 1, x1 + 1); x++) drawThing(x, y, now);
     for (const place of PLACES) {
       if (place.y + place.h - 1 !== y) continue;
-      const art = land[PLACE_ART[place.id] ?? "bin"];
-      if (art instanceof HTMLCanvasElement) put(art, place.x * tile - camX, (place.y + place.h) * tile - camY - art.height * unit);
+      const art = placeArt(place.id);
+      if (art) put(art, place.x * tile - camX, (place.y + place.h) * tile - camY - art.height * unit);
+    }
+    for (const critter of critters) {
+      if (!critter.hidden && rowOf(critter.fy) === y) drawCritter(critter);
     }
     for (const walker of shown) {
       if (rowOf(walker.fy) !== y) continue;
@@ -1246,6 +1587,7 @@ setMuted(stored.get(SOUND_KEY) === "off");
 weatherSound();
 for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) document.addEventListener(type, wake, { capture: true, passive: true });
 window.addEventListener("pagehide", () => {
+  setHidden(true);
   if (unsaved) save();
 });
 window.setInterval(() => {

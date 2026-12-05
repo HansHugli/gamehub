@@ -85,6 +85,11 @@ export interface Land {
   shop: Sprite;
   cottage1: Sprite;
   cottage2: Sprite;
+  /** The hen house and the byre, mended and as they were found. */
+  coop: Sprite;
+  coopOld: Sprite;
+  barn: Sprite;
+  barnOld: Sprite;
   bin: Sprite;
   bench: Sprite;
   well: Sprite;
@@ -226,6 +231,71 @@ function drawShop(pen: Pen, snow: boolean): void {
   pen("#c79a5b", 80, 46, 3, 14);
 }
 
+/** What years of neglect do to a shed: holes in the roof, boards over the door, ivy up the wall. */
+function drawRuin(pen: Pen, w: number, roofY: number, roofH: number, door: readonly [number, number, number, number]): void {
+  for (let i = 0; i < 5; i++) {
+    const x = 4 + Math.floor(noise(i, w, 31) * (w - 14));
+    const y = roofY + 2 + Math.floor(noise(i, w, 32) * (roofH - 8));
+    pen("#2b2119", x, y, 4 + Math.floor(noise(i, w, 33) * 4), 3);
+    pen("#4a3a2c", x + 1, y, 2, 1);
+  }
+  const [dx, dy, dw, dh] = door;
+  pen("#2b2119", dx, dy, dw, dh);
+  for (let i = 0; i < dw; i++) {
+    pen("#8a7a5a", dx + i, dy + 2 + Math.floor((i * (dh - 6)) / dw), 1, 2);
+    pen("#7a6a4c", dx + dw - 1 - i, dy + 3 + Math.floor((i * (dh - 6)) / dw), 1, 2);
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = 3 + Math.floor(noise(i, w, 34) * 9) + (i % 2 ? w - 16 : 0);
+    pen(i % 3 ? "#35843b" : "#4ba646", x, roofY + roofH + 2 + Math.floor(noise(i, w, 35) * (dh + 4)), 2, 2);
+  }
+}
+
+function drawCoop(pen: Pen, snow: boolean, old: boolean): void {
+  drawWalls(pen, old ? "#9a8463" : "#c7955a", 3, 22, 42, 26);
+  drawRoof(pen, old ? "#8f8468" : "#d9b24a", 0, 6, 48, 18, snow);
+  // a round window and the hens' hatch, with its ramp
+  pen("#6e4326", 33, 28, 8, 8);
+  pen(old ? "#3b2a20" : "#a8dcf0", 34, 29, 6, 6);
+  pen("#6e4326", 36, 29, 2, 6);
+  if (old) return drawRuin(pen, 48, 6, 18, [18, 32, 12, 14]);
+  pen("#5f3f24", 18, 32, 12, 14);
+  pen("#2b2119", 20, 34, 8, 12);
+  pen("#8a5a32", 16, 45, 16, 3);
+  for (let x = 17; x < 31; x += 3) pen("#6e4a26", x, 45, 1, 3);
+  // a nesting box under the window
+  pen("#8a5a32", 32, 39, 11, 6);
+  pen("#e2c14a", 33, 39, 9, 2);
+}
+
+function drawBarn(pen: Pen, snow: boolean, old: boolean): void {
+  const red = old ? "#8a6a5c" : "#b5483c";
+  const trim = old ? "#b9ad98" : "#f1e4d0";
+  drawWalls(pen, red, 2, 24, 60, 32);
+  drawRoof(pen, old ? "#6f6a66" : "#7a4a3a", 0, 6, 64, 20, snow);
+  pen(trim, 2, 24, 60, 2);
+  pen(trim, 2, 24, 2, 29);
+  pen(trim, 60, 24, 2, 29);
+  // the hay loft
+  pen(trim, 27, 10, 10, 9);
+  pen("#2b2119", 28, 11, 8, 7);
+  if (!old) pen("#e2c14a", 28, 15, 8, 3);
+  if (old) return drawRuin(pen, 64, 6, 20, [20, 32, 24, 21]);
+  // the great doors, braced
+  pen(trim, 19, 31, 26, 22);
+  pen(shade(red, 0.82), 21, 33, 22, 20);
+  pen(trim, 31, 33, 2, 20);
+  for (let i = 0; i < 10; i++) {
+    pen(trim, 21 + i, 33 + i * 2, 1, 2);
+    pen(trim, 30 - i, 33 + i * 2, 1, 2);
+    pen(trim, 33 + i, 33 + i * 2, 1, 2);
+    pen(trim, 42 - i, 33 + i * 2, 1, 2);
+  }
+  pen("#8a5a32", 5, 45, 9, 8);
+  pen("#e2c14a", 5, 44, 9, 4);
+  pen("#c9a23c", 6, 46, 7, 1);
+}
+
 export function landArt(season: number): Land {
   const t = TONES[season] ?? TONES[0]!;
   const snow = season === 3;
@@ -305,6 +375,10 @@ export function landArt(season: number): Land {
     shop: sprite(96, 64, (pen) => drawShop(pen, snow)),
     cottage1: sprite(64, 64, (pen) => drawCottage(pen, "#5b7aa6", "#e9e0cf", snow)),
     cottage2: sprite(64, 64, (pen) => drawCottage(pen, "#8a5fa0", "#f0e2c4", snow)),
+    coop: sprite(48, 48, (pen) => drawCoop(pen, snow, false)),
+    coopOld: sprite(48, 48, (pen) => drawCoop(pen, snow, true)),
+    barn: sprite(64, 56, (pen) => drawBarn(pen, snow, false)),
+    barnOld: sprite(64, 56, (pen) => drawBarn(pen, snow, true)),
     bin: sprite(16, 20, (pen) => {
       pen("#6e4a26", 1, 8, 14, 12);
       pen("#a8733f", 2, 9, 12, 10);
@@ -596,6 +670,66 @@ function drawHandle(pen: Pen): void {
 }
 
 const DRAWN: Readonly<Record<string, (pen: Pen) => void>> = {
+  hen: (pen) => drawHen(pen, HEN_COATS[0]!, 0),
+  cow: (pen) => {
+    pen("#3a2e2a", 2, 4, 3, 3);
+    pen("#3a2e2a", 11, 4, 3, 3);
+    pen("#e9dcc0", 4, 2, 1, 3);
+    pen("#e9dcc0", 11, 2, 1, 3);
+    blob(pen, "#d9cdb4", 8, 8, 5.2, 5.2);
+    blob(pen, "#f4ecd9", 8, 7.6, 4.5, 4.6);
+    pen("#3a2e2a", 9, 3, 3, 4);
+    pen("#2a2233", 6, 7);
+    pen("#2a2233", 10, 7);
+    blob(pen, "#d99a94", 8, 12.2, 3.6, 2.4);
+    blob(pen, "#f0b8b0", 8, 12, 3, 1.9);
+    pen("#8f5f5a", 7, 12);
+    pen("#8f5f5a", 9, 12);
+  },
+  coop: (pen) => {
+    pen("#a8791f", 1, 4, 14, 5);
+    pen("#d9b24a", 2, 3, 12, 5);
+    pen("#f0cf6a", 3, 3, 10, 1);
+    pen("#8a5a32", 2, 9, 12, 6);
+    pen("#c7955a", 3, 9, 10, 5);
+    pen("#2b2119", 6, 10, 4, 5);
+    pen("#6e4a26", 5, 15, 6, 1);
+  },
+  barn: (pen) => {
+    pen("#5f3a2e", 1, 3, 14, 5);
+    pen("#7a4a3a", 2, 2, 12, 5);
+    pen("#8f2f28", 2, 8, 12, 7);
+    pen("#b5483c", 3, 8, 10, 6);
+    pen("#f1e4d0", 5, 9, 6, 6);
+    pen("#8f2f28", 6, 10, 4, 5);
+    pen("#f1e4d0", 8, 10, 1, 5);
+    pen("#2b2119", 7, 4, 3, 2);
+  },
+  egg: (pen) => {
+    blob(pen, "#c9b99a", 8, 9.4, 4.4, 5.4);
+    blob(pen, "#f6eedd", 8, 9, 3.8, 4.8);
+    blob(pen, "#ffffff", 6.8, 7, 1.4, 1.8);
+  },
+  milk: (pen) => {
+    pen("#8d939c", 4, 6, 8, 10);
+    pen("#8d939c", 6, 2, 4, 5);
+    pen("#e6ebf0", 5, 7, 6, 8);
+    pen("#ffffff", 5, 9, 6, 6);
+    pen("#e6ebf0", 7, 3, 2, 4);
+    pen("#3d6f9f", 6, 1, 4, 2);
+    pen("#c9d2dc", 10, 9, 1, 6);
+    pen("#5d8fbf", 6, 11, 4, 2);
+  },
+  hay: (pen) => {
+    pen("#a8791f", 1, 5, 14, 10);
+    pen("#e2c14a", 2, 5, 12, 9);
+    for (let y = 6; y < 14; y += 2) pen("#c9a23c", 2 + (y % 4), y, 9, 1);
+    pen("#f3dc7a", 3, 5, 9, 1);
+    pen("#8a5a32", 5, 5, 1, 9);
+    pen("#8a5a32", 10, 5, 1, 9);
+    pen("#e2c14a", 3, 3, 2, 2);
+    pen("#e2c14a", 12, 4, 2, 1);
+  },
   hoe: (pen) => {
     drawHandle(pen);
     pen("#7d8794", 9, 2, 5, 3);
@@ -810,6 +944,83 @@ export function iconCopy(id: string): HTMLCanvasElement {
   canvas.className = "icon";
   canvas.getContext("2d")?.drawImage(iconArt(id), 0, 0);
   return canvas;
+}
+
+// ---------------------------------------------------------------- animals
+
+interface Coat {
+  body: string;
+  patch: string;
+}
+const HEN_COATS: readonly Coat[] = [
+  { body: "#f6eedd", patch: "#d9cdb4" },
+  { body: "#b9763f", patch: "#8a5230" },
+  { body: "#9aa1ab", patch: "#5e646d" },
+  { body: "#3a2e2a", patch: "#6b5a4a" },
+];
+const COW_COATS: readonly Coat[] = [
+  { body: "#f4ecd9", patch: "#3a2e2a" },
+  { body: "#b9763f", patch: "#f4ecd9" },
+  { body: "#5a4a40", patch: "#f4ecd9" },
+];
+
+/** A hen facing right. Frame 1 is a step. */
+function drawHen(pen: Pen, coat: Coat, frame: number): void {
+  const up = frame === 1 ? -1 : 0;
+  pen("#f0a52a", frame === 1 ? 6 : 7, 14, 1, 2);
+  pen("#f0a52a", frame === 1 ? 10 : 9, 14, 1, 2);
+  pen(coat.patch, 2, 6 + up, 2, 5);
+  pen(coat.patch, 3, 5 + up, 2, 2);
+  blob(pen, coat.patch, 7.5, 10.6 + up, 4.8, 3.8);
+  blob(pen, coat.body, 7.5, 10 + up, 4.4, 3.4);
+  pen(coat.patch, 5, 10 + up, 4, 2);
+  blob(pen, coat.body, 11.5, 6.5 + up, 2.3, 2.5);
+  pen("#d8342f", 11, 3 + up, 2, 1);
+  pen("#d8342f", 10, 4 + up, 3, 1);
+  pen("#f0a52a", 14, 6 + up, 1, 2);
+  pen("#2a2233", 12, 6 + up);
+  pen("#d8342f", 13, 8 + up, 1, 2);
+}
+
+/** A cow facing right, 24 wide and 18 tall. Frame 1 is a step. */
+function drawCow(pen: Pen, coat: Coat, frame: number): void {
+  const legs: readonly [number, number][] = [[4, frame === 1 ? 1 : 0], [7, 0], [13, 0], [16, frame === 1 ? 1 : 0]];
+  for (const [x, lift] of legs) {
+    pen(shade(coat.body, 0.8), x, 12, 2, 5 - lift);
+    pen("#3a2e2a", x, 16 - lift, 2, 2 - lift);
+  }
+  pen(shade(coat.body, 0.8), 2, 5, 1, 6);
+  pen("#3a2e2a", 2, 10, 1, 2);
+  pen(shade(coat.body, 0.8), 3, 4, 16, 10);
+  pen(coat.body, 3, 4, 16, 9);
+  pen(coat.patch, 5, 5, 4, 4);
+  pen(coat.patch, 6, 4, 2, 1);
+  pen(coat.patch, 11, 8, 5, 5);
+  pen(coat.patch, 12, 7, 3, 1);
+  pen("#f0b8b0", 9, 13, 4, 2);
+  pen("#d99a94", 10, 15, 1, 1);
+  pen("#d99a94", 12, 15, 1, 1);
+  // the head
+  pen(shade(coat.body, 0.8), 17, 2, 6, 8);
+  pen(coat.body, 17, 2, 6, 7);
+  pen(coat.patch, 17, 2, 2, 3);
+  pen("#e9dcc0", 19, 0, 1, 2);
+  pen("#e9dcc0", 22, 0, 1, 2);
+  pen(coat.patch, 16, 3, 1, 2);
+  pen("#2a2233", 21, 4);
+  pen("#f0b8b0", 20, 7, 4, 3);
+  pen("#8f5f5a", 22, 8);
+}
+
+/** A farm animal. Which is its place among its kind, so each keeps its own coat. */
+export function animalArt(kind: "hen" | "cow", which: number, left: boolean, frame: number): Sprite {
+  const w = kind === "hen" ? 16 : 24;
+  const hgt = kind === "hen" ? 16 : 18;
+  return keep(`animal:${kind}:${which}:${left}:${frame}`, w, hgt, (pen) => {
+    const turned: Pen = left ? (colour, x, y, pw = 1, ph = 1) => pen(colour, w - x - pw, y, pw, ph) : pen;
+    if (kind === "hen") drawHen(turned, HEN_COATS[which % HEN_COATS.length]!, frame);
+    else drawCow(turned, COW_COATS[which % COW_COATS.length]!, frame);
+  });
 }
 
 // ---------------------------------------------------------------- people
