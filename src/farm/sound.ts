@@ -1,0 +1,286 @@
+// Mossbank Farm: the sounds, made in code from tones and hiss. Nothing is loaded.
+//
+// A browser lets a page make sound only after a touch, so the first touch wakes the sound.
+// A phone set to silent stays silent.
+
+export type Sound =
+  | "step"
+  | "till"
+  | "water"
+  | "refill"
+  | "plant"
+  | "harvest"
+  | "gather"
+  | "chop"
+  | "fell"
+  | "mine"
+  | "crack"
+  | "cut"
+  | "place"
+  | "lift"
+  | "coin"
+  | "drop"
+  | "make"
+  | "eat"
+  | "no"
+  | "tap"
+  | "open"
+  | "talk"
+  | "chime"
+  | "sour"
+  | "goal"
+  | "sleep"
+  | "morning";
+
+interface Tone {
+  /** Hertz at the start, and at the end when it slides. */
+  f: number;
+  to?: number;
+  /** Seconds it lasts, and seconds after the start of the sound that it begins. */
+  d: number;
+  at?: number;
+  /** How loud, from 0 to 1. */
+  v: number;
+  wave?: OscillatorType;
+}
+interface Hiss {
+  d: number;
+  at?: number;
+  v: number;
+  kind: BiquadFilterType;
+  /** The filter's frequency at the start, and at the end when it sweeps. */
+  f: number;
+  to?: number;
+  /** Seconds to swell from nothing; a hiss is sudden without it. */
+  swell?: number;
+}
+type Part = Tone | Hiss;
+
+const C5 = 523.25;
+const E5 = 659.25;
+const G5 = 783.99;
+const C6 = 1046.5;
+const E6 = 1318.5;
+const G6 = 1568;
+
+const knock = (at: number): Part[] => [
+  { d: 0.06, at, v: 0.4, kind: "bandpass", f: 1100 },
+  { f: 190, to: 90, d: 0.08, at, v: 0.22, wave: "triangle" },
+];
+
+/** Each sound, as the tones and hisses it is made of. */
+export const SOUNDS: Readonly<Record<Sound, readonly Part[]>> = {
+  step: [{ d: 0.05, v: 0.3, kind: "bandpass", f: 700 }],
+  till: [
+    { d: 0.13, v: 0.35, kind: "lowpass", f: 650, to: 250 },
+    { f: 120, to: 60, d: 0.11, v: 0.3 },
+  ],
+  water: [{ d: 0.38, v: 0.45, kind: "bandpass", f: 2600, to: 1300, swell: 0.06 }],
+  refill: [
+    { d: 0.3, v: 0.14, kind: "lowpass", f: 900, swell: 0.05 },
+    { f: 320, to: 620, d: 0.07, v: 0.16 },
+    { f: 380, to: 740, d: 0.07, at: 0.1, v: 0.16 },
+    { f: 440, to: 860, d: 0.08, at: 0.2, v: 0.16 },
+  ],
+  plant: [{ f: 480, to: 760, d: 0.08, v: 0.2 }],
+  harvest: [
+    { f: 520, to: 880, d: 0.09, v: 0.22, wave: "triangle" },
+    { f: 880, to: 1320, d: 0.11, at: 0.07, v: 0.2, wave: "triangle" },
+  ],
+  gather: [
+    { f: 660, to: 990, d: 0.08, v: 0.18, wave: "triangle" },
+    { f: 990, to: 1480, d: 0.1, at: 0.06, v: 0.16, wave: "triangle" },
+  ],
+  chop: knock(0),
+  fell: [
+    { d: 0.4, v: 0.4, kind: "lowpass", f: 900, to: 180 },
+    { f: 130, to: 40, d: 0.32, v: 0.4 },
+    { d: 0.08, at: 0.02, v: 0.3, kind: "highpass", f: 2500 },
+  ],
+  mine: [
+    { f: 1500, to: 950, d: 0.06, v: 0.22, wave: "triangle" },
+    { d: 0.04, v: 0.25, kind: "highpass", f: 3200 },
+  ],
+  crack: [
+    { f: 1500, to: 700, d: 0.07, v: 0.22, wave: "triangle" },
+    { d: 0.22, v: 0.35, kind: "lowpass", f: 1800, to: 500 },
+    { f: 95, to: 50, d: 0.18, v: 0.3 },
+  ],
+  cut: [{ d: 0.13, v: 0.22, kind: "highpass", f: 1800, to: 4200, swell: 0.03 }],
+  place: [
+    { f: 300, d: 0.04, v: 0.16, wave: "square" },
+    { f: 200, d: 0.06, at: 0.05, v: 0.16, wave: "square" },
+  ],
+  lift: [{ f: 220, to: 440, d: 0.09, v: 0.18, wave: "triangle" }],
+  coin: [
+    { f: E6, d: 0.07, v: 0.16, wave: "triangle" },
+    { f: 1760, d: 0.22, at: 0.07, v: 0.16, wave: "triangle" },
+  ],
+  drop: [
+    { f: 210, to: 120, d: 0.1, v: 0.25 },
+    { d: 0.05, v: 0.2, kind: "lowpass", f: 500 },
+  ],
+  make: [...knock(0), ...knock(0.12), ...knock(0.24), { f: 880, to: 1320, d: 0.14, at: 0.38, v: 0.18, wave: "triangle" }],
+  eat: [
+    { d: 0.05, v: 0.6, kind: "bandpass", f: 900 },
+    { d: 0.05, at: 0.12, v: 0.6, kind: "bandpass", f: 750 },
+    { d: 0.06, at: 0.24, v: 0.6, kind: "bandpass", f: 850 },
+  ],
+  no: [{ f: 170, to: 115, d: 0.18, v: 0.16, wave: "triangle" }],
+  tap: [{ f: 700, d: 0.035, v: 0.13 }],
+  open: [{ f: 500, to: 660, d: 0.07, v: 0.13 }],
+  talk: [
+    { f: 420, d: 0.05, v: 0.14, wave: "triangle" },
+    { f: 520, d: 0.05, at: 0.07, v: 0.14, wave: "triangle" },
+    { f: 460, d: 0.07, at: 0.14, v: 0.14, wave: "triangle" },
+  ],
+  chime: [
+    { f: C6, d: 0.16, v: 0.16, wave: "triangle" },
+    { f: E6, d: 0.16, at: 0.09, v: 0.16, wave: "triangle" },
+    { f: G6, d: 0.3, at: 0.18, v: 0.16, wave: "triangle" },
+  ],
+  sour: [{ f: 311, to: 233, d: 0.3, v: 0.16, wave: "triangle" }],
+  goal: [
+    { f: C5, d: 0.12, v: 0.18, wave: "triangle" },
+    { f: E5, d: 0.12, at: 0.1, v: 0.18, wave: "triangle" },
+    { f: G5, d: 0.12, at: 0.2, v: 0.18, wave: "triangle" },
+    { f: C6, d: 0.45, at: 0.3, v: 0.2, wave: "triangle" },
+    { f: E6, d: 0.45, at: 0.3, v: 0.1 },
+  ],
+  sleep: [
+    { f: G5, d: 0.4, v: 0.14 },
+    { f: E5, d: 0.4, at: 0.26, v: 0.14 },
+    { f: C5, d: 0.4, at: 0.52, v: 0.14 },
+    { f: 392, d: 0.8, at: 0.78, v: 0.14 },
+  ],
+  morning: [
+    { f: C5, d: 0.2, v: 0.14, wave: "triangle" },
+    { f: E5, d: 0.2, at: 0.14, v: 0.14, wave: "triangle" },
+    { f: G5, d: 0.4, at: 0.28, v: 0.14, wave: "triangle" },
+    { f: 2500, to: 3300, d: 0.06, at: 0.62, v: 0.08 },
+    { f: 2700, to: 3500, d: 0.06, at: 0.72, v: 0.08 },
+    { f: 2400, to: 3100, d: 0.08, at: 0.9, v: 0.07 },
+  ],
+};
+
+const hissOf = new WeakMap<BaseAudioContext, AudioBuffer>();
+/** A second of hiss, made once for each place sound is played. */
+function hiss(ctx: BaseAudioContext): AudioBuffer {
+  let buffer = hissOf.get(ctx);
+  if (!buffer) {
+    buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    hissOf.set(ctx, buffer);
+  }
+  return buffer;
+}
+
+/** Sets a sound to play at a time on any audio clock: the live one, or one that only renders. */
+export function schedule(ctx: BaseAudioContext, out: AudioNode, name: Sound, when: number): void {
+  for (const part of SOUNDS[name]) {
+    const start = when + (part.at ?? 0);
+    const end = start + part.d;
+    const gain = ctx.createGain();
+    gain.connect(out);
+    const swell = "kind" in part ? (part.swell ?? 0.004) : 0.006;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(part.v, start + Math.min(swell, part.d / 2));
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    if ("kind" in part) {
+      const source = ctx.createBufferSource();
+      source.buffer = hiss(ctx);
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = part.kind;
+      filter.frequency.setValueAtTime(part.f, start);
+      if (part.to) filter.frequency.exponentialRampToValueAtTime(part.to, end);
+      source.connect(filter).connect(gain);
+      source.start(start, Math.random() * 0.5);
+      source.stop(end + 0.02);
+    } else {
+      const osc = ctx.createOscillator();
+      osc.type = part.wave ?? "sine";
+      osc.frequency.setValueAtTime(part.f, start);
+      if (part.to) osc.frequency.exponentialRampToValueAtTime(part.to, end);
+      osc.connect(gain);
+      osc.start(start);
+      osc.stop(end + 0.02);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the live sound
+
+const MASTER = 1;
+const RAIN = 0.12;
+
+let live: AudioContext | null = null;
+let master: GainNode | null = null;
+let rain: GainNode | null = null;
+let muted = false;
+let raining = false;
+const lastPlayed = new Map<Sound, number>();
+
+function level(node: GainNode, value: number, over: number): void {
+  if (!live) return;
+  node.gain.cancelScheduledValues(live.currentTime);
+  node.gain.setTargetAtTime(value, live.currentTime, over);
+}
+
+/** Call from a touch. The first makes the sound; any later one wakes it if the browser put it to sleep. */
+export function wake(): void {
+  if (typeof AudioContext === "undefined") return;
+  if (!live) {
+    live = new AudioContext();
+    master = live.createGain();
+    master.gain.value = muted ? 0 : MASTER;
+    master.connect(live.destination);
+    // rain: a hiss that runs all the time, turned up when it rains
+    rain = live.createGain();
+    rain.gain.value = 0;
+    const source = live.createBufferSource();
+    source.buffer = hiss(live);
+    source.loop = true;
+    const low = live.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 2400;
+    const high = live.createBiquadFilter();
+    high.type = "highpass";
+    high.frequency.value = 500;
+    source.connect(low).connect(high).connect(rain).connect(master);
+    source.start();
+    level(rain, raining ? RAIN : 0, 0.4);
+  }
+  if (live.state !== "running" && !document.hidden) void live.resume().catch(() => undefined);
+}
+
+export function play(name: Sound): void {
+  if (muted || !live || !master || live.state !== "running") return;
+  // the same sound twice in a blink is one sound
+  const now = live.currentTime;
+  if (now - (lastPlayed.get(name) ?? -1) < 0.03) return;
+  lastPlayed.set(name, now);
+  schedule(live, master, name, now + 0.005);
+}
+
+export function isMuted(): boolean {
+  return muted;
+}
+export function setMuted(value: boolean): void {
+  muted = value;
+  if (master) level(master, muted ? 0 : MASTER, 0.02);
+}
+
+/** Turns the sound of rain up or down. */
+export function setRain(on: boolean): void {
+  raining = on;
+  if (rain) level(rain, on ? RAIN : 0, 0.5);
+}
+
+/** A page that is not on screen makes no sound. */
+export function setHidden(hidden: boolean): void {
+  if (!live) return;
+  if (hidden) void live.suspend().catch(() => undefined);
+  else void live.resume().catch(() => undefined);
+}

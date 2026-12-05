@@ -63,8 +63,10 @@ import {
   type Morning,
   type Npc,
 } from "./game.ts";
+import { isMuted, play, setHidden, setMuted, setRain, wake, type Sound } from "./sound.ts";
 
 const SAVE_KEY = "gamehub.farm.game.v1";
+const SOUND_KEY = "gamehub.farm.sound.v1";
 /** Ten minutes of the farm's day pass in five seconds. */
 const MINUTES_PER_SECOND = 2;
 /** Tiles a second. */
@@ -141,6 +143,7 @@ let jobs: Job[] = [];
 const PAINT: ReadonlySet<string> = new Set(["till", "water", "plant", "harvest", "gather", "chop", "mine", "cut"]);
 /** Jobs that queue up one after another; anything else replaces what was asked before. */
 const WORK: ReadonlySet<string> = new Set([...PAINT, "refill", "place", "lift"]);
+const SOUND_FOR: Readonly<Partial<Record<Intent, Sound>>> = { till: "till", water: "water", refill: "refill", plant: "plant", harvest: "harvest", gather: "gather", cut: "cut", place: "place", lift: "lift" };
 const TOOL_FOR: Readonly<Partial<Record<Intent, string>>> = { till: "hoe", water: "can", refill: "can", chop: "axe", mine: "pick", cut: "scythe" };
 
 const FARMER: Dress = { hair: "#6b4423", shirt: "#3f7fd0", pants: "#4a4f6a", skin: "#f0c8a0", hat: "#e8c95a" };
@@ -270,6 +273,7 @@ function paintBelt(): void {
     }
     button.addEventListener("click", () => {
       held = held === id ? "" : id;
+      play("tap");
       paintBelt();
     });
     return button;
@@ -285,6 +289,7 @@ function paintBelt(): void {
 function changed(): void {
   unsaved = true;
   const fresh = claimGoals(g);
+  if (fresh.length) play("goal");
   if (fresh.length) announce(fresh.map((goal) => `${goal.title}: +${goal.reward} coins`).join("  ·  "));
   paintHud();
   paintBelt();
@@ -295,6 +300,7 @@ eatButton.addEventListener("click", () => {
   const result = eat(g, held);
   if (result.ok && item) floats.push({ x: hero.fx, y: hero.fy - 0.6, text: `+${item.energy} energy`, icon: "", age: 0 });
   else say(result.msg ?? "");
+  play(result.ok ? "eat" : "no");
   changed();
 });
 
@@ -343,6 +349,7 @@ function openSheet(title: string, parts: Node[], choices: Choice[]): void {
       button(
         choice.label,
         () => {
+          play("tap");
           closeSheet();
           choice.act?.();
         },
@@ -350,6 +357,7 @@ function openSheet(title: string, parts: Node[], choices: Choice[]): void {
       ),
     ),
   );
+  if (!sheetOpen) play("open");
   sheetEl.hidden = false;
   sheetOpen = true;
   sheetBody.scrollTop = scroll;
@@ -386,6 +394,7 @@ function openShop(tab: "buy" | "sell"): void {
       const trade = (n: number): void => {
         const result = buy(g, offer.id, n);
         if (!result.ok) say(result.msg ?? "");
+        play(result.ok ? "coin" : "no");
         paintHud();
         openShop("buy");
       };
@@ -398,7 +407,7 @@ function openShop(tab: "buy" | "sell"): void {
       const item = itemOf(id);
       const n = has(g.bag, id);
       const trade = (count: number): void => {
-        sell(g, id, count);
+        if (sell(g, id, count).ok) play("coin");
         paintHud();
         openShop("sell");
       };
@@ -415,7 +424,7 @@ function openBin(): void {
   const mine = carried().map((id) => {
     const n = has(g.bag, id);
     const put = (count: number): void => {
-      toBin(g, id, count);
+      if (toBin(g, id, count).ok) play("drop");
       openBin();
     };
     const actions = [button("Put 1", () => put(1))];
@@ -425,7 +434,7 @@ function openBin(): void {
   const inBin = Object.entries(g.bin).map(([id, n]) =>
     line(id, `${itemOf(id).name} × ${n}`, `${itemOf(id).sell * n} coins`, [
       button("Take back", () => {
-        fromBin(g, id, n);
+        if (fromBin(g, id, n).ok) play("lift");
         openBin();
       }),
     ]),
@@ -448,6 +457,7 @@ function openBench(): void {
         () => {
           const result = make(g, recipe.makes);
           if (!result.ok) say(result.msg ?? "");
+          play(result.ok ? "make" : "no");
           openBench();
         },
         false,
@@ -476,12 +486,14 @@ function openTalk(id: string): void {
       label: `Give ${itemOf(present).name.toLowerCase()}`,
       act: () => {
         const result = give(g, id, present);
+        play(result.taste === "love" || result.taste === "like" ? "chime" : result.taste === "dislike" ? "sour" : "talk");
         openSheet(npc.name, [h("p", "hearts", heartsText(g.friends[id]?.points ?? 0)), h("p", "quote", `“${result.msg ?? ""}”`)], [{ label: "Bye", primary: true }]);
       },
     });
   } else if (friend && !friend.gifted) parts.push(h("p", "note", "To give a present, pick it on your belt before you say hello. One a day."));
   choices.push({ label: "Bye", primary: true });
   openSheet(npc.name, parts, choices);
+  play(chat.gift ? "chime" : "talk");
 }
 
 function askSleep(): void {
@@ -509,12 +521,18 @@ function showMorning(m: Morning): void {
   openSheet(`${dateText(m.day)}, year ${yearOf(m.day)}`, parts, [{ label: "Up and out", primary: true }]);
 }
 
+/** Rain can be heard; snow falls without a sound. */
+function weatherSound(): void {
+  setRain(g.weather === "rain" && seasonOf(g.day) !== 3);
+}
+
 /** The night: a fade, then the morning's news. */
 function endDay(passedOut: boolean): void {
   if (asleep) return;
   asleep = true;
   jobs = [];
   hero.path = [];
+  play("sleep");
   fadeEl.classList.add("on");
   window.setTimeout(() => {
     const before = seasonOf(g.day);
@@ -523,9 +541,11 @@ function endDay(passedOut: boolean): void {
     settle();
     changed();
     save();
+    weatherSound();
     fadeEl.classList.remove("on");
     asleep = false;
     showMorning(morning);
+    play("morning");
   }, 550);
 }
 
@@ -536,6 +556,7 @@ const HELP: readonly string[] = [
   "Put what you grow in the bin by the house to be paid in the morning, or sell it at the village shop to the east, open 9 to 6. The shop sells the seeds of the season. A season lasts 14 days, and a crop of the wrong season does not survive it.",
   "The workbench by the bin makes sprinklers from stone and wood. With empty hands, tap a sprinkler to pick it up again.",
   "Three people live in the village. Say hello each day, and pick something on your belt first to give it as a present. As they warm to you they put things aside for you.",
+  "Sound can be turned off in Menu. A phone set to silent stays silent.",
 ];
 
 function openHelp(): void {
@@ -580,6 +601,15 @@ function openMenu(): void {
       { label: "Journal", act: openJournal },
       { label: "How to play", act: openHelp },
       {
+        label: isMuted() ? "Sound: off" : "Sound: on",
+        act: () => {
+          setMuted(!isMuted());
+          stored.set(SOUND_KEY, isMuted() ? "off" : "on");
+          play("chime");
+          openMenu();
+        },
+      },
+      {
         label: "Start over",
         act: () =>
           openSheet("Start over", [h("p", "", "This ends the farm you have and begins a new one on the first day of spring. It cannot be undone.")], [
@@ -609,6 +639,7 @@ function startOver(): void {
   held = "";
   land = landArt(seasonOf(g.day));
   floats.length = 0;
+  weatherSound();
   settle();
   changed();
   save();
@@ -716,8 +747,12 @@ function nextJob(): boolean {
   if (!result.ok) {
     jobs = [];
     say(result.msg ?? "");
+    if (result.msg) play("no");
     return true;
   }
+  // a tree or a rock sounds different on the blow that brings it down
+  const down = Boolean(result.gain?.length);
+  play(intent === "chop" ? (down ? "fell" : "chop") : intent === "mine" ? (down ? "crack" : "mine") : (SOUND_FOR[intent] ?? "tap"));
   if (intent !== "chop" && intent !== "mine") jobs.shift();
   hero.acting = ACT_TIME;
   hero.tool = TOOL_FOR[intent] ?? "";
@@ -746,6 +781,7 @@ function updateHero(dt: number): void {
       face(xOf(next), yOf(next));
       g.px = xOf(next);
       g.py = yOf(next);
+      play("step");
       unsaved = true;
     }
     const dx = g.px - hero.fx;
@@ -1203,7 +1239,12 @@ paintBelt();
 if (!saved) welcome();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && unsaved) save();
+  setHidden(document.hidden);
 });
+// A browser lets a page make sound only once it has been touched
+setMuted(stored.get(SOUND_KEY) === "off");
+weatherSound();
+for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) document.addEventListener(type, wake, { capture: true, passive: true });
 window.addEventListener("pagehide", () => {
   if (unsaved) save();
 });
