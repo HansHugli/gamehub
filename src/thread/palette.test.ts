@@ -35,6 +35,10 @@ test("there is a colour for every pair on the largest board", () => {
   assert.ok(PALETTE.length >= MAX_PAIRS[11], `${PALETTE.length} colours for ${MAX_PAIRS[11]} pairs`);
 });
 
+test("the palette keeps its sixteen colours", () => {
+  assert.equal(PALETTE.length, 16);
+});
+
 test("names are unique", () => {
   assert.equal(new Set(PALETTE.map((f) => f.name)).size, PALETTE.length);
 });
@@ -58,36 +62,19 @@ test("--cloth in thread.css is CLOTH", () => {
   assert.equal(found[1]!.toLowerCase(), CLOTH.toLowerCase());
 });
 
-/** Fills whose ink is known to fall short and is fixed in W13-M2. Checked in a todo test below, never skipped. */
-const INK_KNOWN_SHORT: readonly string[] = ["blue", "green"];
-
-function checkInk(f: Floss): void {
-  const ratio = contrastRatio(f.ink, f.fill);
-  assert.ok(ratio >= MIN_INK_CONTRAST, `${f.name} ${f.ink} on ${f.fill} has ${ratio.toFixed(2)}:1`);
-}
-
 test(`every ink has a contrast of at least ${MIN_INK_CONTRAST}:1 against its fill`, () => {
-  for (const f of PALETTE) if (!INK_KNOWN_SHORT.includes(f.name)) checkInk(f);
+  for (const f of PALETTE) {
+    const ratio = contrastRatio(f.ink, f.fill);
+    assert.ok(ratio >= MIN_INK_CONTRAST, `${f.name} ${f.ink} on ${f.fill} has ${ratio.toFixed(2)}:1`);
+  }
 });
 
-test(
-  `the known short inks reach ${MIN_INK_CONTRAST}:1 against their fill`,
-  { todo: "white ink on blue (4.05:1) and green (2.87:1) until W13-M2" },
-  () => {
-    for (const f of PALETTE) if (INK_KNOWN_SHORT.includes(f.name)) checkInk(f);
-  },
-);
-
-test(
-  `every fill has a contrast of at least ${MIN_FILL_CONTRAST}:1 against the cloth ${CLOTH}`,
-  { todo: "crimson fails until W13-M2" },
-  () => {
-    for (const f of PALETTE) {
-      const ratio = contrastRatio(f.fill, CLOTH);
-      assert.ok(ratio >= MIN_FILL_CONTRAST, `${f.name} ${f.fill} has ${ratio.toFixed(2)}:1`);
-    }
-  },
-);
+test(`every fill has a contrast of at least ${MIN_FILL_CONTRAST}:1 against the cloth ${CLOTH}`, () => {
+  for (const f of PALETTE) {
+    const ratio = contrastRatio(f.fill, CLOTH);
+    assert.ok(ratio >= MIN_FILL_CONTRAST, `${f.name} ${f.fill} has ${ratio.toFixed(2)}:1`);
+  }
+});
 
 test(`every two fills are at least ${MIN_DE2000} apart in CIEDE2000`, () => {
   assert.ok(MIN_DE2000 >= 10);
