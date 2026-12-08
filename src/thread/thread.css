@@ -68,6 +68,10 @@ body.thread {
 .thread .tools .btn { font-size: 15px; padding: 9px 14px; background: var(--panel-2); color: var(--text); }
 .thread .tools .btn:disabled { opacity: 0.45; cursor: default; }
 
+/* The four sizes in the New game question, styled here on purpose: an even 2 by 2 block from 320 px up */
+.thread .sizes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.thread .sizes .btn { min-height: 48px; font-size: 16px; }
+
 @media (orientation: landscape) and (max-height: 540px) {
   .thread .play { flex-direction: row; align-items: stretch; gap: 16px; }
   .thread .loom { flex: 1.6; }

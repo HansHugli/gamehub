@@ -933,3 +933,13 @@ test("restore accepts every made puzzle again", () => {
     assert.ok(restore(saveGame(newGame(q))), `${size}x${size}`);
   }
 });
+
+test("a new game of every size starts unsolved and keeps its size when saved", () => {
+  for (const size of SIZES) {
+    const g = newGame(makePuzzle(size, seeded(size * 11 + 3)));
+    assert.ok(!isSolved(g), `${size}x${size} starts unsolved`);
+    const back = restore(saveGame(g));
+    assert.ok(back, `${size}x${size} restores`);
+    assert.equal(back.puzzle.size, size);
+  }
+});

@@ -78,6 +78,8 @@ const undoButton = el<HTMLButtonElement>("undo");
 const hintButton = el<HTMLButtonElement>("hint");
 const chooserEl = el("chooser");
 const chooserText = el("chooser-text");
+const chooserTitle = el("chooser-title");
+const chooserNo = el<HTMLButtonElement>("chooser-no");
 
 lockPage();
 
@@ -409,11 +411,18 @@ hintButton.addEventListener("click", () => {
 
 newButton.addEventListener("click", () => {
   if (busy) return;
-  const under = (game.moves > 0 || game.hints > 0) && !isSolved(game);
-  chooserText.textContent = under ? "Choosing a size leaves the puzzle you are on." : "Choose a size.";
+  const solved = isSolved(game);
+  const under = (game.moves > 0 || game.hints > 0) && !solved;
+  const n = game.puzzle.size;
+  chooserTitle.textContent = under ? "Leave this puzzle?" : "New game";
+  chooserText.textContent = under
+    ? `Your threads on this ${n} × ${n} puzzle will be lost. Choose a size to start a new one, or keep going.`
+    : "Choose a size.";
+  chooserNo.textContent = solved ? "Not now" : "Keep going";
   chooserEl.hidden = false;
+  if (under) chooserNo.focus();
 });
-el<HTMLButtonElement>("chooser-no").addEventListener("click", () => {
+chooserNo.addEventListener("click", () => {
   chooserEl.hidden = true;
 });
 for (const button of chooserEl.querySelectorAll<HTMLButtonElement>("[data-size]")) {
