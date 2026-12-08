@@ -8,8 +8,8 @@ import { PAIRS } from "./ladder/puzzles.ts";
 
 export type Reader = (text: string | null) => string | null;
 export interface BestSource {
-  /** The localStorage key the game writes. */
-  key: string;
+  /** The localStorage key the game writes, or null for a game that saves no result. */
+  key: string | null;
   read: Reader;
 }
 
@@ -39,7 +39,7 @@ function solvedLine(solved: number, other: number, word: string): string | null 
   return other > 0 ? `Solved: ${num(solved)}, ${num(other)} ${word}` : `Solved: ${num(solved)}`;
 }
 
-/** Balance, Decant: `{solved, unaided}`, both whole numbers (as their readTally). */
+/** Balance, Decant, Sudoku: `{solved, unaided}`, both whole numbers (as their readTally). */
 function readTally(text: string | null): string | null {
   const t = object(parse(text));
   if (!t || !whole(t.solved) || !whole(t.unaided)) return null;
@@ -116,6 +116,69 @@ function readLadder(text: string | null): string | null {
   return solvedLine(r.solved, r.atBest, "at best");
 }
 
+/** Plumb: `{"5"|"7"|"9": {solved, unaided, best}}`; a bad size counts as zero (as readRecords). */
+function readPlumb(text: string | null): string | null {
+  const r = object(parse(text));
+  if (!r) return null;
+  let solved = 0;
+  let unaided = 0;
+  for (const size of [5, 7, 9]) {
+    const x = object(r[String(size)]);
+    if (x && whole(x.solved) && whole(x.unaided) && (x.best === null || whole(x.best))) {
+      solved += x.solved;
+      unaided += x.unaided;
+    }
+  }
+  return solvedLine(solved, unaided, "unaided");
+}
+
+/** Solitaire: `{back, won}`; the game keeps `won` when it is a number of 0 or more, rounded down. */
+function readSolitaire(text: string | null): string | null {
+  const p = object(parse(text));
+  if (!p || typeof p.won !== "number" || !Number.isFinite(p.won) || p.won < 0) return null;
+  const won = Math.floor(p.won);
+  return won > 0 ? `Wins: ${num(won)}` : null;
+}
+
+/** Thread: exactly the keys "5", "7", "9" and "11", each a whole number (as restoreTally). */
+function readThread(text: string | null): string | null {
+  const t = object(parse(text));
+  if (!t) return null;
+  const sizes = ["5", "7", "9", "11"];
+  if (Object.keys(t).length !== sizes.length) return null;
+  let solved = 0;
+  for (const size of sizes) {
+    if (!Object.prototype.hasOwnProperty.call(t, size)) return null;
+    const v = t[size];
+    if (!whole(v)) return null;
+    solved += v;
+  }
+  return solvedLine(solved, 0, "");
+}
+
+/** Twins: `{"12"|"20"|"30": fewest turns}`; values below size/2 are skipped (as restoreBest). Shows the largest size. */
+function readTwins(text: string | null): string | null {
+  const b = object(parse(text));
+  if (!b) return null;
+  for (const size of [30, 20, 12]) {
+    const v = b[String(size)];
+    if (typeof v === "number" && Number.isSafeInteger(v) && v >= size / 2) return `Best: ${num(v)} turns (${size} cards)`;
+  }
+  return null;
+}
+
+/** Twofold: the best score as plain digits (the game writes String(best)). */
+function readTwofold(text: string | null): string | null {
+  if (typeof text !== "string" || !/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n > 0 ? `Best score: ${num(n)}` : null;
+}
+
+/** The farm saves a game and settings only, no result. */
+function readNothing(): null {
+  return null;
+}
+
 /** The readers, keyed by the game's folder name (the id a hub card carries in data-best). */
 export const BEST: Readonly<Record<string, BestSource>> = {
   balance: { key: "gamehub.balance.tally.v1", read: readTally },
@@ -123,6 +186,26 @@ export const BEST: Readonly<Record<string, BestSource>> = {
   decant: { key: "gamehub.decant.tally.v1", read: readTally },
   dusk: { key: "gamehub.dusk.records.v1", read: readDusk },
   etch: { key: "gamehub.etch.records.v1", read: readEtch },
+  farm: { key: null, read: readNothing },
   glimmer: { key: "gamehub.glimmer.scores.v1", read: readGlimmer },
   ladder: { key: "gamehub.ladder.record.v1", read: readLadder },
+  plumb: { key: "gamehub.plumb.records.v1", read: readPlumb },
+  solitaire: { key: "gamehub.solitaire.prefs.v1", read: readSolitaire },
+  sudoku: { key: "gamehub.sudoku.tally.v1", read: readTally },
+  thread: { key: "gamehub.thread.tally.v1", read: readThread },
+  twins: { key: "gamehub.twins.best.v1", read: readTwins },
+  twofold: { key: "gamehub.twofold.best.v1", read: readTwofold },
 };
+
+/** The line for one card, or null when the id has no reader or there is nothing to show. */
+export function bestLine(id: string, text: string | null): string | null {
+  if (!Object.prototype.hasOwnProperty.call(BEST, id)) return null;
+  return BEST[id]!.read(text);
+}
+
+/** The localStorage key each id reads; games that save no result (the farm) are left out. */
+export function bestKeys(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [id, source] of Object.entries(BEST)) if (source.key !== null) out[id] = source.key;
+  return out;
+}

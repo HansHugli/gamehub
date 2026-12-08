@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { BEST } from "./best.ts";
+import { BEST, bestKeys, bestLine } from "./best.ts";
 import { PAIRS } from "./ladder/puzzles.ts";
+import { restoreTally } from "./thread/game.ts";
+import { restoreBest } from "./twins/game.ts";
 
 function read(id: string, value: unknown): string | null {
   const source = BEST[id];
@@ -12,22 +14,44 @@ function read(id: string, value: unknown): string | null {
 /** Broken texts that every reader must turn into null without throwing. */
 const JUNK = ["", "{not json", "null", "42", '"text"', "true"];
 
-test("the registry holds the seven games, with the keys their pages use", () => {
-  assert.deepEqual(Object.keys(BEST).sort(), ["balance", "cube", "decant", "dusk", "etch", "glimmer", "ladder"]);
+const IDS = ["balance", "cube", "decant", "dusk", "etch", "farm", "glimmer", "ladder", "plumb", "solitaire", "sudoku", "thread", "twins", "twofold"];
+
+test("the registry holds the fourteen games of the hub, with the keys their pages use", () => {
+  assert.deepEqual(Object.keys(BEST).sort(), IDS);
+  const hub = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const folders = [...hub.matchAll(/href="\.\/([a-z]+)\/"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(folders, IDS);
   for (const [id, source] of Object.entries(BEST)) {
+    if (source.key === null) continue;
     const main = readFileSync(new URL(`./${id}/main.ts`, import.meta.url), "utf8");
     assert.ok(main.includes(`"${source.key}"`), `${id}/main.ts does not use ${source.key}`);
   }
+  assert.equal(BEST.farm!.key, null);
+  const keys = bestKeys();
+  assert.equal(Object.keys(keys).length, 13);
+  assert.ok(!("farm" in keys));
+  assert.equal(keys.twofold, "gamehub.twofold.best.v1");
+  assert.equal(keys.thread, "gamehub.thread.tally.v1");
 });
 
 test("every reader gives null for no record and for junk", () => {
-  for (const [id, source] of Object.entries(BEST)) {
-    assert.equal(source.read(null), null, id);
-    for (const text of JUNK) assert.equal(source.read(text), null, `${id}: ${JSON.stringify(text)}`);
+  for (const id of IDS) {
+    assert.equal(bestLine(id, null), null, id);
+    for (const text of JUNK) {
+      if (id === "twofold" && text === "42") continue; // a valid best score for Twofold
+      assert.equal(bestLine(id, text), null, `${id}: ${JSON.stringify(text)}`);
+    }
   }
 });
 
-for (const id of ["balance", "decant"]) {
+test("an id with no reader gives null", () => {
+  assert.equal(bestLine("nope", "{}"), null);
+  assert.equal(bestLine("toString", null), null);
+  assert.equal(bestLine("__proto__", "8432"), null);
+  assert.equal(bestLine("", "8432"), null);
+});
+
+for (const id of ["balance", "decant", "sudoku"]) {
   test(`${id}: solved and unaided`, () => {
     assert.equal(read(id, { solved: 12, unaided: 9 }), "Solved: 12, 9 unaided");
     assert.equal(read(id, { solved: 1234, unaided: 0 }), "Solved: 1,234");
@@ -118,4 +142,117 @@ test("ladder: solved and at best", () => {
   assert.equal(read("ladder", { solved: 3, atBest: 1, queue: "1,2" }), null);
   assert.equal(read("ladder", { solved: -3, atBest: 1, queue: [] }), null);
   assert.equal(read("ladder", { solved: 3, atBest: 0.5, queue: [] }), null);
+});
+
+test("plumb: totals over the sizes", () => {
+  const records = {
+    "5": { solved: 6, unaided: 5, best: 14 },
+    "7": { solved: 4, unaided: 3, best: 30 },
+    "9": { solved: 2, unaided: 1, best: null },
+  };
+  assert.equal(read("plumb", records), "Solved: 12, 9 unaided");
+  assert.equal(read("plumb", { "5": { solved: 1200, unaided: 0, best: null } }), "Solved: 1,200");
+  const zeros = { "5": { solved: 0, unaided: 0, best: null }, "7": { solved: 0, unaided: 0, best: null }, "9": { solved: 0, unaided: 0, best: null } };
+  assert.equal(read("plumb", zeros), null);
+  assert.equal(read("plumb", {}), null);
+  assert.equal(read("plumb", []), null);
+  // A missing best fails, as it does in the game
+  assert.equal(read("plumb", { "5": { solved: 3, unaided: 1 } }), null);
+  assert.equal(read("plumb", { "5": { solved: -3, unaided: 1, best: null } }), null);
+  assert.equal(read("plumb", { "5": { solved: 3, unaided: 1.5, best: null } }), null);
+  assert.equal(read("plumb", { "5": { solved: 3, unaided: 1, best: 2.5 } }), null);
+  // A valid size next to a broken one counts only the valid one
+  assert.equal(read("plumb", { "5": { solved: 3, unaided: 1 }, "9": { solved: 2, unaided: 2, best: 40 } }), "Solved: 2, 2 unaided");
+});
+
+test("solitaire: wins", () => {
+  assert.equal(read("solitaire", { back: "ocean", won: 12 }), "Wins: 12");
+  assert.equal(read("solitaire", { back: "ocean", won: 2500 }), "Wins: 2,500");
+  // The game rounds down
+  assert.equal(read("solitaire", { back: "ocean", won: 3.7 }), "Wins: 3");
+  assert.equal(read("solitaire", { back: "ocean", won: 0 }), null);
+  assert.equal(read("solitaire", { back: "ocean", won: 0.5 }), null);
+  assert.equal(read("solitaire", { back: "ocean", won: -1 }), null);
+  assert.equal(read("solitaire", { back: "ocean", won: "5" }), null);
+  assert.equal(read("solitaire", { back: "ocean" }), null);
+  assert.equal(read("solitaire", [5]), null);
+  assert.equal(read("solitaire", '{"won":1e999}'), null);
+});
+
+test("thread: solved over the sizes", () => {
+  assert.equal(read("thread", { "5": 4, "7": 3, "9": 3, "11": 2 }), "Solved: 12");
+  assert.equal(read("thread", { "5": 0, "7": 0, "9": 0, "11": 1500 }), "Solved: 1,500");
+  assert.equal(read("thread", { "5": 0, "7": 0, "9": 0, "11": 0 }), null);
+  assert.equal(read("thread", { "5": 4, "7": 3, "9": 3 }), null);
+  assert.equal(read("thread", { "5": 4, "7": 3, "9": 3, "11": 2, "13": 1 }), null);
+  assert.equal(read("thread", { "5": 4, "7": 3, "9": 3, "12": 2 }), null);
+  assert.equal(read("thread", { "5": 4, "7": 3.5, "9": 3, "11": 2 }), null);
+  assert.equal(read("thread", { "5": 4, "7": -3, "9": 3, "11": 2 }), null);
+  assert.equal(read("thread", { "5": "4", "7": 3, "9": 3, "11": 2 }), null);
+  assert.equal(read("thread", [4, 3, 3, 2]), null);
+});
+
+test("thread: the reader agrees with the game's restoreTally", () => {
+  const texts = [
+    null,
+    ...JUNK,
+    "[]",
+    "{}",
+    JSON.stringify({ "5": 4, "7": 3, "9": 3, "11": 2 }),
+    JSON.stringify({ "5": 0, "7": 0, "9": 0, "11": 0 }),
+    JSON.stringify({ "5": 0, "7": 1, "9": 0, "11": 0 }),
+    JSON.stringify({ "5": 4, "7": 3, "9": 3 }),
+    JSON.stringify({ "5": 4, "7": 3, "9": 3, "11": 2, x: 1 }),
+    JSON.stringify({ "5": 4, "7": 3, "9": 3, "12": 2 }),
+    JSON.stringify({ "5": 4, "7": 1.5, "9": 3, "11": 2 }),
+    JSON.stringify({ "5": 4, "7": null, "9": 3, "11": 2 }),
+  ];
+  for (const text of texts) {
+    const tally = restoreTally(text);
+    const sum = tally ? Object.values(tally).reduce((a, b) => a + b, 0) : 0;
+    assert.equal(read("thread", text) !== null, sum > 0, String(text));
+    if (sum > 0) assert.equal(read("thread", text), `Solved: ${sum}`);
+  }
+});
+
+test("twins: fewest turns at the largest size played", () => {
+  assert.equal(read("twins", { "12": 9 }), "Best: 9 turns (12 cards)");
+  assert.equal(read("twins", { "12": 9, "20": 14 }), "Best: 14 turns (20 cards)");
+  assert.equal(read("twins", { "12": 9, "20": 14, "30": 1234 }), "Best: 1,234 turns (30 cards)");
+  assert.equal(read("twins", {}), null);
+  assert.equal(read("twins", []), null);
+  // Below size/2 cannot be done; the game skips it
+  assert.equal(read("twins", { "30": 14 }), null);
+  assert.equal(read("twins", { "30": 14, "12": 6 }), "Best: 6 turns (12 cards)");
+  assert.equal(read("twins", { "20": 14.5 }), null);
+  assert.equal(read("twins", { "20": "14" }), null);
+  assert.equal(read("twins", { "20": 14.5, "12": 8 }), "Best: 8 turns (12 cards)");
+  assert.equal(read("twins", { "16": 10 }), null);
+});
+
+test("twins: the reader agrees with the game's restoreBest", () => {
+  const values: unknown[] = [null, [], {}, 42, "x", { "12": 9 }, { "12": 5 }, { "20": 14, "30": 14 }, { "30": 22, "12": 7 }, { "20": "14" }, { "20": 1e20 }, { "16": 10 }];
+  for (const value of values) {
+    const best = restoreBest(value) as Record<string, number>;
+    const largest = ["30", "20", "12"].find((size) => best[size] !== undefined);
+    const expected = largest ? `Best: ${best[largest]!.toLocaleString("en-US")} turns (${largest} cards)` : null;
+    assert.equal(read("twins", JSON.stringify(value)), expected, JSON.stringify(value));
+  }
+});
+
+test("twofold: the best score", () => {
+  assert.equal(read("twofold", "8432"), "Best score: 8,432");
+  assert.equal(read("twofold", "42"), "Best score: 42");
+  assert.equal(read("twofold", "1234567"), "Best score: 1,234,567");
+  for (const text of ["0", "", "12.5", "0x10", "Infinity", "-3", "abc", " 12", "1e3", "99999999999999999999", null]) {
+    assert.equal(read("twofold", text), null, String(text));
+  }
+});
+
+test("farm: never a line, whatever is saved", () => {
+  assert.equal(read("farm", null), null);
+  assert.equal(read("farm", { v: 1, day: 12, coins: 4000 }), null);
+  assert.equal(read("farm", { game: { v: 1 }, saved: "Spring 3" }), null);
+  assert.equal(read("farm", "8432"), null);
+  assert.equal(bestLine("farm", '{"solved":12,"unaided":9}'), null);
 });
