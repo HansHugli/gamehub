@@ -2,6 +2,12 @@
 
 All notable changes to Game Hub are documented in this file.
 
+## [0.2.1](https://github.com/HansHugli/gamehub/compare/v0.2.0...v0.2.1) (2026-12-08)
+
+### Features
+
+* New Twins palette, clearly apart in hue and lightness, with proving tests (W5-M2) ([0a73608](https://github.com/HansHugli/gamehub/commit/0a73608ad5fe4771752d06dbe6c72aea3608357d))
+
 ## [0.2.0](https://github.com/HansHugli/gamehub/compare/v0.1.7...v0.2.0) (2026-12-08)
 
 ### Features
