@@ -88,7 +88,7 @@ body.twins {
   transition: transform 260ms ease-out;
   pointer-events: none;
 }
-.twins .back,
+.twins .card .back,
 .twins .front {
   position: absolute;
   top: 0;
@@ -101,7 +101,7 @@ body.twins {
   backface-visibility: hidden;
   box-shadow: 0 2px 5px var(--shadow);
 }
-.twins .back {
+.twins .card .back {
   background-color: var(--back);
   background-image:
     repeating-linear-gradient(45deg, var(--lattice) 0, var(--lattice) 2px, transparent 2px, transparent 11px),
