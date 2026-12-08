@@ -2,7 +2,7 @@
 title: "Game Hub"
 source: "https://github.com/HansHugli/gamehub"
 summary: "A set of small puzzle and card games as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
-updated: "2026-12-03"
+updated: "2026-12-07"
 version: "0.1.7"
 ---
 
@@ -22,12 +22,20 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Cube Paint**: a 3D puzzle drawn with three.js; roll a cube over tiles so its faces stamp the colours each tile asks for; twenty levels, then made-up levels, each with a par, undo and a hint.
 - **Sudoku**: squares that hold an even number are tinted, so few numbers are given; small (6 by 6), gentle and tricky puzzles; notes, undo and a hint with its reason.
 - **Glimmer**: swap pieces to line up three or more across, down or diagonally; flares, stars and prisms from bigger lines, with animated combos; levels add colours and caged pieces; the game ends when no move or shuffle is left; a clock that never ends the game; a list of the best ten games with score, level, time and day.
+- **Etch**: a picture logic puzzle on 5 × 5, 10 × 10 or 15 × 15; fill squares and mark them empty until every row and column matches its clue, with done lines, undo and a hint that explains itself.
+- **Plumb**: turn the pipe pieces until water from the centre reaches every one with no open ends and no loops; 5 × 5, 7 × 7 or 9 × 9, with undo and a hint that sets one pipe right and locks it.
+- **Dusk**: a lights-out puzzle on 4 × 4, 5 × 5 or 6 × 6; a tap flips a light and its four neighbours; put them all out in as few taps as the par, with undo and a hint.
+- **Twins**: turn two cards at a time to find matching pairs of shapes; 12, 20 or 30 cards, counting turns and keeping the fewest for each size, with no clock.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
+
+## Set up instructions
+
+- To play, only a browser is needed; there is nothing to install.
+- For development: Node 24 or newer (the tests run TypeScript directly in Node), then `npm ci` once in the repo to install the pinned packages.
 
 ## How to run it
 
 - Play: open https://hanshugli.github.io/gamehub/ in any browser.
-- One-time setup for development: `npm install` (Node 24 or newer).
 - Run locally: `npm run dev` (a local Vite server); `npm run preview` serves a finished build.
 - Check: `npm run check` runs the TypeScript typecheck and the tests (`npm test`, Node's test runner over the `*.test.ts` file of each game's rules).
 - Build: `npm run build` writes the site to `dist/`.
@@ -38,6 +46,7 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 ## Where its data lives
 
 - Each player's games are saved in that browser's local storage, under keys that start with `gamehub.`. Nothing is kept on a server.
+- The four newest games use `gamehub.etch.game.v1` and `gamehub.etch.records.v1`, `gamehub.plumb.game.v1` and `gamehub.plumb.records.v1`, `gamehub.dusk.game.v1` and `gamehub.dusk.records.v1`, and `gamehub.twins.game.v1` and `gamehub.twins.best.v1`.
 - Clearing site data, or a private window, loses saved games and scores; the games still play without saving.
 - In git: the pages, the code under `src/`, the word list, the tests and the publish workflow. Not in git: `dist/` and `node_modules/`.
 
@@ -45,6 +54,10 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 
 - The pages make no network requests of their own: no accounts, no tracking, no ads, no fonts or scripts from other sites.
 - Saved games stay on one device and one browser; there is no sync.
-- Built for Safari on a phone; which other browsers have been tried is not checked.
+- Built for Safari on a phone.
 - The tests cover the rules of each game, not the screens; the screens are checked by hand.
 - The repo and the site are public.
+
+## Notes & Troubleshooting
+
+- Only Chromium, with phone-sized touch emulation, has been tried. Real Safari on a phone, including WebGL for Cube Paint, is the open test.

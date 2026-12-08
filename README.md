@@ -16,11 +16,15 @@ See [tool.md](tool.md) for what the app does, where its data lives and its limit
 - **Cube Paint**: a 3D puzzle. Swipe to roll a cube over a floor of tiles; the face that lands underneath stamps its colour on the tile, over whatever was there. Tiles with a coloured rim ask for that colour, and the level is done when each has it. The way the cube came decides how it sits, so the route is the puzzle. Twenty levels that grow (three colours, then six, then holes in the floor) and more made without end after them, each with a par, undo and "Show me a roll". Drawn with three.js.
 - **Sudoku**: with a twist. Every square that holds an even number is tinted, and that is part of the puzzle, so only about fourteen numbers are given on a 9 by 9 grid. Small (6 by 6), gentle (never needs a guess) and tricky. Notes, undo, and "Show me a step" with the reason for it.
 - **Glimmer**: swap two pieces side by side to line up three or more of a kind, across, down or on either diagonal. Four in a line makes a flare (blasts the pieces around it), two crossing lines make a star (clears its row and column), five make a prism (clears every piece of the colour it is swapped with); swapping two of these together sets off a bigger blast, and every combo has its own animation. Each level needs more points; level 3 brings caged pieces that cannot be moved and level 4 an eighth colour. A shuffle is used by itself when no move is left (one at the start, one more at levels 3, 5, 7 and so on, up to two in hand); with none left the game ends. A clock counts the time played but never ends a game. Finished games go into a list of the best ten, with score, level, time and day.
+- **Etch**: a picture logic puzzle, 5 by 5, 10 by 10 or 15 by 15. Ink the squares the numbers ask for and mark the ones that stay empty, until every row and column matches its clue and a picture appears. Finished lines are shown as done, with undo and a hint that explains itself.
+- **Plumb**: turn the pipe pieces until water from the centre reaches every one, with no open ends and no loops. 5 by 5, 7 by 7 or 9 by 9, with undo and a hint that sets one pipe right and locks it.
+- **Dusk**: a lights-out puzzle on 4 by 4, 5 by 5 or 6 by 6. A tap flips a light and its four neighbours; put every light out in as few taps as the par. Undo and a hint.
+- **Twins**: turn two cards at a time to find matching pairs of shapes, in as few turns as you can. 12, 20 or 30 cards; the fewest turns for each size are kept. There is no clock.
 
 ## Working on it
 
 ```
-npm install
+npm ci
 npm run dev        # local server
 npm run check      # typecheck and tests
 npm run build      # the site, in dist/
