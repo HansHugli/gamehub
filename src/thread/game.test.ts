@@ -22,6 +22,14 @@ import {
   start,
   tap,
   undo,
+  hint,
+  newTally,
+  countSolved,
+  saveTally,
+  restoreTally,
+  saveGame,
+  restore,
+  validPath,
   type Game,
   type Puzzle,
 } from "./game.ts";
@@ -535,3 +543,361 @@ for (const size of SIZES) {
     t.diagnostic(`${size}x${size} make times (ms): ${times.join(", ")}`);
   });
 }
+
+// ---- Hint ----
+
+for (const size of [5, 7] as const) {
+  test(`a hint on a blank ${size}x${size} puzzle draws one pair's answer and locks it`, () => {
+    const q = makePuzzle(size, seeded(size * 31 + 1));
+    const answer = answerOf(q) as number[][];
+    const got = hint(newGame(q));
+    assert.ok(got);
+    const g = got.game;
+    assert.equal(g.hints, 1);
+    assert.equal(g.moves, 0);
+    assert.deepEqual(
+      g.locked,
+      q.pairs.map((_, p) => p === 0),
+    );
+    assert.deepEqual(g.paths[0], answer[0]);
+    for (let p = 1; p < q.pairs.length; p++) assert.deepEqual(g.paths[p], []);
+
+    // The locked pair can no longer be started, tapped or cut into.
+    const [a, b] = q.pairs[0] as [number, number];
+    assert.equal(start(g, a), null);
+    assert.equal(start(g, b), null);
+    assert.equal(tap(g, a), null);
+    assert.equal(tap(g, b), null);
+    const route = answer[0] as number[];
+    let tried = 0;
+    for (const c of route.slice(1, -1)) {
+      for (const d of [0, 1, 2, 3]) {
+        const m = neighbour(size, c, d);
+        if (m === -1 || route.includes(m) || markAt(q, m) !== -1) continue;
+        const paths = g.paths.map((x) => x.slice());
+        paths[1] = [(q.pairs[1] as [number, number])[0], m];
+        assert.equal(extend({ ...g, paths }, 1, c), null, `step into the locked square ${c}`);
+        tried++;
+      }
+    }
+    assert.ok(tried > 0, "some square of the locked path was tried");
+  });
+}
+
+// 0  1  2  3
+// 4  5  6  7
+// 8  9  10 11
+// 12 13 14 15
+const H = puzzleOf(4, [
+  [0, 3],
+  [12, 15],
+]);
+const H_ANSWER = [
+  [0, 1, 2, 3],
+  [12, 8, 4, 5, 6, 7, 11, 10, 9, 13, 14, 15],
+];
+
+test("a hint cuts a path in its way back to before the first shared square", () => {
+  const g = withPaths(H, [[], [15, 14, 13, 9, 5, 1, 2]]);
+  const got = hint(g, H_ANSWER);
+  assert.ok(got);
+  assert.deepEqual(got.game.paths, [
+    [0, 1, 2, 3],
+    [15, 14, 13, 9, 5],
+  ]);
+  assert.deepEqual(got.game.locked, [true, false]);
+});
+
+test("a hint that cuts a path down to its mark leaves nothing drawn", () => {
+  const answer = [
+    [0, 1, 2, 5, 4, 3, 6],
+    [7, 8],
+  ];
+  const got = hint(withPaths(P, [[], [8, 5, 4]]), answer);
+  assert.ok(got);
+  assert.deepEqual(got.game.paths, [answer[0], []]);
+});
+
+test("a hint skips pairs already right, even drawn backwards", () => {
+  const g = withPaths(H, [[3, 2, 1, 0], []]);
+  const got = hint(g, H_ANSWER);
+  assert.ok(got);
+  assert.deepEqual(got.game.locked, [false, true]);
+  assert.deepEqual(got.game.paths, [[3, 2, 1, 0], H_ANSWER[1]]);
+  assert.ok(isSolved(got.game));
+  assert.equal(hint(got.game, H_ANSWER), null, "nothing left to hint");
+});
+
+test("a hint gives null without an answer", () => {
+  assert.equal(
+    hint(
+      newGame(
+        puzzleOf(2, [
+          [0, 3],
+          [1, 2],
+        ]),
+      ),
+    ),
+    null,
+  );
+});
+
+for (const size of SIZES) {
+  test(`hints alone finish a ${size}x${size} puzzle, one per pair not already right`, () => {
+    const q = makePuzzle(size, seeded(size * 53 + 2));
+    const answer = answerOf(q) as number[][];
+    let g = newGame(q);
+    // One pair already right, drawn backwards, takes no hint.
+    g = { ...g, paths: g.paths.map((_, p) => (p === 1 ? (answer[1] as number[]).slice().reverse() : [])) };
+    let count = 0;
+    while (true) {
+      const got = hint(g, answer);
+      if (!got) break;
+      g = got.game;
+      count++;
+      assert.ok(count <= q.pairs.length);
+    }
+    assert.equal(count, q.pairs.length - 1);
+    assert.equal(g.hints, q.pairs.length - 1);
+    assert.ok(isSolved(g));
+  });
+}
+
+test("undo takes a hint back, lock included, and the pair can be drawn again", () => {
+  const before = withPaths(H, [[], [15, 14, 13, 9, 5, 1, 2]]);
+  const got = hint(before, H_ANSWER);
+  assert.ok(got);
+  const back = undo(got.game, got.move);
+  assert.deepEqual(back.paths, before.paths);
+  assert.deepEqual(back.locked, [false, false]);
+  assert.equal(back.hints, 1, "the hint still counts");
+  const s = start(back, 0);
+  assert.ok(s);
+  assert.ok(extend(s.game, 0, 4));
+});
+
+test("hint and countSolved never change their inputs", () => {
+  const g = withPaths(H, [[], [15, 14, 13, 9, 5, 1, 2]]);
+  const copy = JSON.parse(JSON.stringify(g));
+  hint(g, H_ANSWER);
+  assert.deepEqual(g, copy);
+  const t = newTally();
+  countSolved(t, 7);
+  assert.deepEqual(t, newTally());
+});
+
+// ---- Counting ----
+
+test("counting puzzles solved per size", () => {
+  const zero = newTally();
+  assert.deepEqual(zero, { 5: 0, 7: 0, 9: 0, 11: 0 });
+  let t = countSolved(zero, 7);
+  t = countSolved(t, 7);
+  t = countSolved(t, 11);
+  assert.deepEqual(t, { 5: 0, 7: 2, 9: 0, 11: 1 });
+  const text = saveTally(t);
+  assert.deepEqual(JSON.parse(text), { "5": 0, "7": 2, "9": 0, "11": 1 });
+  assert.deepEqual(restoreTally(text), t);
+});
+
+test("restoreTally refuses malformed data", () => {
+  const bad: (string | null)[] = [
+    null,
+    "",
+    "{",
+    "[]",
+    "null",
+    "3",
+    '"x"',
+    '{"5":0,"7":0,"9":0}',
+    '{"5":0,"7":0,"9":0,"11":0,"13":0}',
+    '{"5":0,"7":0,"9":0,"12":0}',
+    '{"5":-1,"7":0,"9":0,"11":0}',
+    '{"5":1.5,"7":0,"9":0,"11":0}',
+    '{"5":"2","7":0,"9":0,"11":0}',
+    '{"5":null,"7":0,"9":0,"11":0}',
+    '{"5":1e999,"7":0,"9":0,"11":0}',
+    '{"5":true,"7":0,"9":0,"11":0}',
+  ];
+  for (const text of bad) assert.equal(restoreTally(text), null, String(text));
+  assert.deepEqual(restoreTally('{"11":4,"9":3,"7":2,"5":1}'), { 5: 1, 7: 2, 9: 3, 11: 4 });
+});
+
+// ---- Saving and restoring a game ----
+
+// A 5x5 with one answer: each row joins its two ends.
+const ROWS = puzzleOf(5, [
+  [0, 4],
+  [5, 9],
+  [10, 14],
+  [15, 19],
+  [20, 24],
+]);
+
+interface Saved {
+  puzzle: { size: unknown; pairs: unknown };
+  paths: unknown;
+  locked: unknown;
+  moves?: unknown;
+  hints: unknown;
+}
+
+function rowsSave(): Saved {
+  return {
+    puzzle: { size: 5, pairs: ROWS.pairs.map((p) => p.slice()) },
+    paths: [[0, 1, 2, 3, 4], [9, 8], [], [], []],
+    locked: [true, false, false, false, false],
+    moves: 3,
+    hints: 1,
+  };
+}
+
+function refused(change: (s: Saved) => void, why: string): void {
+  const s = rowsSave();
+  change(s);
+  assert.equal(restore(JSON.stringify(s)), null, why);
+}
+
+test("restore keeps a good save", () => {
+  assert.equal(countSolutions(ROWS), 1);
+  const good = restore(JSON.stringify(rowsSave()));
+  assert.ok(good);
+  assert.deepEqual(good, { ...rowsSave(), puzzle: ROWS });
+  assert.ok(
+    restore(JSON.stringify({ ...rowsSave(), paths: [[4, 3, 2, 1, 0], [], [], [], []] })),
+    "a lock drawn backwards",
+  );
+
+  const q = makePuzzle(7, seeded(99));
+  let g = (hint(newGame(q)) as { game: Game }).game;
+  const mark = (q.pairs[1] as [number, number])[0];
+  const s = start(g, mark);
+  assert.ok(s);
+  for (const d of [0, 1, 2, 3]) {
+    const m = neighbour(7, mark, d);
+    if (m === -1 || owners(g)[m] !== -1 || markAt(q, m) !== -1) continue;
+    const stepped = extend(s.game, 1, m);
+    if (stepped) {
+      g = { ...stepped, moves: 4 };
+      break;
+    }
+  }
+  assert.deepEqual(restore(saveGame(g)), g);
+});
+
+test("restore refuses text that is not a game", () => {
+  for (const text of [null, "", "{", "[]", "null", "7", '"game"', "{}", '{"puzzle":null}']) {
+    assert.equal(restore(text), null, String(text));
+  }
+});
+
+test("restore refuses a wrong size or a malformed puzzle", () => {
+  refused((s) => (s.puzzle.size = 3), "size 3");
+  refused((s) => (s.puzzle.size = 6), "size 6");
+  refused((s) => (s.puzzle.size = "5"), "size as text");
+  refused(
+    (s) =>
+      (s.puzzle.pairs = [
+        [0, 25],
+        [5, 9],
+        [10, 14],
+        [15, 19],
+        [20, 24],
+      ]),
+    "a mark off the board",
+  );
+  refused(
+    (s) =>
+      (s.puzzle.pairs = [
+        [0, 4],
+        [4, 9],
+        [10, 14],
+        [15, 19],
+        [20, 24],
+      ]),
+    "two marks on one square",
+  );
+  refused((s) => (s.puzzle.pairs = "rows"), "pairs not a list");
+  refused((s) => {
+    s.puzzle.pairs = [[0, 24]];
+    s.paths = [[]];
+    s.locked = [false];
+  }, "too few pairs");
+  refused((s) => {
+    s.puzzle.pairs = [
+      [0, 4],
+      [5, 9],
+      [10, 14],
+      [15, 19],
+      [20, 24],
+      [1, 2],
+      [6, 7],
+    ];
+    s.paths = [[], [], [], [], [], [], []];
+    s.locked = [false, false, false, false, false, false, false];
+  }, "too many pairs");
+});
+
+test("restore refuses a puzzle with no answer or more than one", () => {
+  const none = puzzleOf(5, [
+    [0, 2],
+    [4, 10],
+  ]);
+  assert.equal(countSolutions(none), 0);
+  const two = puzzleOf(5, [
+    [0, 5],
+    [2, 24],
+  ]);
+  assert.equal(countSolutions(two), 2);
+  for (const q of [none, two]) {
+    refused((s) => {
+      s.puzzle.pairs = q.pairs;
+      s.paths = [[], []];
+      s.locked = [false, false];
+    }, JSON.stringify(q));
+  }
+});
+
+test("restore refuses paths that break the rules", () => {
+  const withPath = (p: number, path: unknown) => (s: Saved) => {
+    (s.paths as unknown[])[p] = path;
+  };
+  refused((s) => (s.paths = [[0, 1, 2, 3, 4], [], [], []]), "too few paths");
+  refused((s) => (s.paths = "none"), "paths not a list");
+  refused(withPath(1, "5,6"), "a path not a list");
+  refused(withPath(1, [5]), "a lone mark");
+  refused(withPath(1, [6, 7]), "not starting on its mark");
+  refused(withPath(1, [5, 11]), "a diagonal");
+  refused(withPath(1, [5, 7]), "a jump");
+  refused(withPath(1, [5, 6, 5]), "a repeat");
+  refused(withPath(1, [5, 6.5]), "not a whole square");
+  refused(withPath(1, [5, 0]), "into another pair's mark");
+  refused(withPath(2, [10, 15, 16]), "through another pair's mark");
+  refused(withPath(2, [10, 11, 12, 13, 14, 19]), "past its own other mark");
+  refused(withPath(2, [10, 11, 6, 7, 8]), "a square shared with another path");
+  assert.ok(validPath(ROWS, 2, [10, 11, 12, 13, 14]));
+  assert.ok(validPath(ROWS, 2, [14, 13]));
+  assert.ok(validPath(ROWS, 2, [10, 11, 6, 7]));
+  assert.ok(!validPath(ROWS, 2, [10, 11, 12, 13, 14, 19]));
+});
+
+test("restore refuses bad locks and bad counts", () => {
+  refused((s) => (s.paths = [[0, 1], [9, 8], [], [], []]), "a locked path that is not its answer");
+  refused((s) => (s.paths = [[], [9, 8], [], [], []]), "a locked pair with nothing drawn");
+  refused((s) => (s.locked = [true, false, false, false]), "locks of the wrong length");
+  refused((s) => (s.locked = [1, 0, 0, 0, 0]), "locks not true or false");
+  refused((s) => (s.locked = "yes"), "locks not a list");
+  refused((s) => (s.moves = -1), "negative moves");
+  refused((s) => (s.moves = 1.5), "fractional moves");
+  refused((s) => (s.hints = -2), "negative hints");
+  refused((s) => (s.hints = 0.5), "fractional hints");
+  refused((s) => (s.hints = "1"), "hints as text");
+  refused((s) => delete s.moves, "moves missing");
+});
+
+test("restore accepts every made puzzle again", () => {
+  for (const size of SIZES) {
+    const q = makePuzzle(size, seeded(size * 7 + 5));
+    assert.ok(restore(saveGame(newGame(q))), `${size}x${size}`);
+  }
+});

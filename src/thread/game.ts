@@ -603,3 +603,193 @@ export function makePuzzle(size: Size, rng: Rng = Math.random): Puzzle {
 function edgeKey(size: number, a: number, b: number): number {
   return Math.min(a, b) * size * size + Math.max(a, b);
 }
+
+// ---- Hint ----
+
+/** True when a path is the answer path, drawn either way round. */
+function sameRoute(path: readonly number[], route: readonly number[]): boolean {
+  if (path.length !== route.length || path.length === 0) return false;
+  let forward = true;
+  let backward = true;
+  for (let i = 0; i < path.length; i++) {
+    if (path[i] !== route[i]) forward = false;
+    if (path[i] !== route[route.length - 1 - i]) backward = false;
+  }
+  return forward || backward;
+}
+
+/**
+ * Draws the answer path of the first pair (in pair order) that is not locked and not already
+ * right, and locks it. Any other path in its way is cut back to just before the first square
+ * the two share; a cut down to its mark leaves nothing drawn. One more hint; moves stay. The
+ * move undoes the hint, lock included. Null when there is no answer or every pair is right.
+ */
+export function hint(
+  game: Game,
+  answer: number[][] | null = answerOf(game.puzzle),
+): { game: Game; move: Move } | null {
+  if (!answer || answer.length !== game.puzzle.pairs.length) return null;
+  let pair = -1;
+  for (let p = 0; p < answer.length; p++) {
+    if (game.locked[p]) continue;
+    if (!sameRoute(game.paths[p] ?? [], answer[p] as number[])) {
+      pair = p;
+      break;
+    }
+  }
+  if (pair === -1) return null;
+  const route = answer[pair] as number[];
+  const onRoute = new Set(route);
+  const paths = copyPaths(game);
+  for (let p = 0; p < paths.length; p++) {
+    if (p === pair) continue;
+    const other = paths[p] as number[];
+    const j = other.findIndex((c) => onRoute.has(c));
+    if (j === -1) continue;
+    const cut = other.slice(0, j);
+    paths[p] = cut.length <= 1 ? [] : cut;
+  }
+  paths[pair] = route.slice();
+  const locked = game.locked.slice();
+  locked[pair] = true;
+  return {
+    game: { ...game, paths, locked, hints: game.hints + 1 },
+    move: snapshot(game),
+  };
+}
+
+// ---- Puzzles solved, per size ----
+
+/** Puzzles solved for each size, as plain JSON: { "5": 0, "7": 0, "9": 0, "11": 0 }. */
+export type Tally = Record<"5" | "7" | "9" | "11", number>;
+
+const TALLY_KEYS = SIZES.map((s) => String(s)) as (keyof Tally)[];
+
+export function newTally(): Tally {
+  return { 5: 0, 7: 0, 9: 0, 11: 0 };
+}
+
+/** A new tally with one more puzzle solved at this size; the input is not changed. */
+export function countSolved(tally: Tally, size: Size): Tally {
+  const key = String(size) as keyof Tally;
+  return { ...tally, [key]: tally[key] + 1 };
+}
+
+export function saveTally(tally: Tally): string {
+  return JSON.stringify(tally);
+}
+
+function isCount(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** The tally in a saved text, or null when it is not exactly the four sizes with whole counts. */
+export function restoreTally(text: string | null): Tally | null {
+  if (typeof text !== "string") return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(data)) return null;
+  const keys = Object.keys(data);
+  if (keys.length !== TALLY_KEYS.length) return null;
+  const tally = newTally();
+  for (const key of TALLY_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(data, key)) return null;
+    const v = data[key];
+    if (!isCount(v)) return null;
+    tally[key] = v;
+  }
+  return tally;
+}
+
+// ---- A game in progress, saved and restored ----
+
+export function saveGame(game: Game): string {
+  return JSON.stringify({
+    puzzle: { size: game.puzzle.size, pairs: game.puzzle.pairs },
+    paths: game.paths,
+    locked: game.locked,
+    moves: game.moves,
+    hints: game.hints,
+  });
+}
+
+/**
+ * True when a path is a drawn path of the pair: two squares or more on the board, starting on
+ * one of its marks, side steps only, no repeats, no mark inside it and its other mark only last.
+ */
+export function validPath(puzzle: Puzzle, pair: number, path: readonly number[]): boolean {
+  const marks = puzzle.pairs[pair];
+  if (!marks || path.length < 2) return false;
+  const first = path[0];
+  if (first !== marks[0] && first !== marks[1]) return false;
+  const seen = new Set<number>();
+  for (let i = 0; i < path.length; i++) {
+    const c = path[i] as number;
+    if (!inBoard(puzzle.size, c) || seen.has(c)) return false;
+    seen.add(c);
+    if (i > 0) {
+      if (!adjacent(puzzle.size, path[i - 1] as number, c)) return false;
+      const mark = markAt(puzzle, c);
+      if (mark !== -1 && (mark !== pair || i !== path.length - 1)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The game in a saved text, or null when it is not a valid game: bad JSON, a size that is not
+ * offered, a puzzle without exactly one answer, paths that break the rules or overlap, a lock
+ * on a path that is not its answer, or counts that are not whole numbers of 0 or more.
+ */
+export function restore(text: string | null): Game | null {
+  if (typeof text !== "string") return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(data) || !isRecord(data.puzzle)) return null;
+  const { size, pairs } = data.puzzle;
+  if (typeof size !== "number" || !(SIZES as readonly number[]).includes(size)) return null;
+  if (!Array.isArray(pairs)) return null;
+  const puzzle: Puzzle = {
+    size,
+    pairs: pairs.map((p: unknown) => (Array.isArray(p) ? (p.slice() as [number, number]) : p)) as [number, number][],
+  };
+  if (!wellFormed(puzzle)) return null;
+  if (puzzle.pairs.length < 2 || puzzle.pairs.length > MAX_PAIRS[size as Size]) return null;
+  const found = solutions(puzzle, 2, MAKE_BUDGET);
+  if (found === "unknown" || found.length !== 1) return null;
+  const answer = found[0] as number[][];
+
+  const { paths, locked, moves, hints } = data;
+  if (!Array.isArray(paths) || paths.length !== puzzle.pairs.length) return null;
+  const used = new Set<number>();
+  const kept: number[][] = [];
+  for (let p = 0; p < paths.length; p++) {
+    const path: unknown = paths[p];
+    if (!Array.isArray(path)) return null;
+    if (path.length > 0 && !validPath(puzzle, p, path as number[])) return null;
+    for (const c of path as number[]) {
+      if (used.has(c)) return null;
+      used.add(c);
+    }
+    kept.push((path as number[]).slice());
+  }
+  if (!Array.isArray(locked) || locked.length !== puzzle.pairs.length) return null;
+  for (let p = 0; p < locked.length; p++) {
+    if (typeof locked[p] !== "boolean") return null;
+    if (locked[p] && !sameRoute(kept[p] as number[], answer[p] as number[])) return null;
+  }
+  if (!isCount(moves) || !isCount(hints)) return null;
+  return { puzzle, paths: kept, locked: (locked as boolean[]).slice(), moves, hints };
+}
