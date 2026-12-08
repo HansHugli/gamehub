@@ -1,0 +1,67 @@
+/* Thread: indigo cloth and bright floss. Dark only, so every thread stands out against the cloth. */
+body.thread {
+  color-scheme: dark;
+  --bg: #120f1c;
+  --panel: #1b1628;
+  --panel-2: #272038;
+  --line: #3a3052;
+  --text: #f3eefc;
+  --dim: #c9bfdc;
+  --accent: #f2b8d0;
+  --accent-text: #2a0f1d;
+  --cloth: #211a31;
+  --seam: #3a3052;
+  --knot: #120f1c;
+}
+
+.thread .play {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px calc(8px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+}
+.thread .loom { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; }
+.thread .desk { flex: none; width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center; }
+
+.thread .weave {
+  padding: 4px;
+  background: var(--seam);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #4b3f68, 0 10px 28px rgba(0, 0, 0, 0.45);
+  /* Nothing on the board stacks above the dialog */
+  isolation: isolate;
+  touch-action: none;
+  line-height: 0;
+}
+.thread .weave svg { display: block; }
+
+.thread .square { fill: var(--cloth); }
+.thread .threads path { fill: none; stroke-width: 0.34; stroke-linecap: round; stroke-linejoin: round; }
+.thread .threads .sheen { stroke-width: 0.08; stroke: rgba(255, 255, 255, 0.35); }
+.thread .knot { stroke: var(--knot); stroke-width: 0.06; }
+.thread .marks text {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-weight: 800;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.thread .weave.done { animation: thread-done 1100ms ease-out 1; }
+@keyframes thread-done {
+  from { box-shadow: 0 0 0 0 var(--accent); }
+  to { box-shadow: 0 0 0 14px rgba(242, 184, 208, 0); }
+}
+
+.thread .status { min-height: 2.7em; display: grid; place-items: center; text-align: center; color: var(--dim); font-size: 15px; line-height: 1.3; margin: 10px 0 6px; }
+.thread .status.good { color: var(--accent); font-weight: 700; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .thread .play { flex-direction: row; align-items: stretch; gap: 16px; }
+  .thread .loom { flex: 1.6; }
+  .thread .desk { flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread .weave.done { animation: none; }
+}
