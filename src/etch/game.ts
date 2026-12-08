@@ -3,6 +3,8 @@
 // empty until the inked squares match every clue. Every puzzle here has exactly one answer and
 // can be finished by reasoning one line at a time, which is also what a hint explains.
 
+import { fitsNarrow } from "./layout.ts";
+
 export type Rng = () => number;
 /** The answer row by row: 1 is ink, 0 is blank. */
 export type Picture = number[];
@@ -429,14 +431,14 @@ const DRAWINGS: { name: string; rows: string[] }[] = [
       "....##########.",
       "...###########.",
       "..#############",
+      "....#######....",
       "...#########...",
-      "...##.###.##...",
-      "...##.###.##...",
-      "...#########...",
-      "...####.####...",
-      "...####.####...",
-      "...####.####...",
-      "..###########..",
+      "...#..###..#...",
+      "...#..###..#...",
+      "...###...###...",
+      "...###...###...",
+      "...###...###...",
+      "......###......",
       ".#############.",
       "###############",
     ],
@@ -450,12 +452,12 @@ const DRAWINGS: { name: string; rows: string[] }[] = [
       "..#...#...#....",
       "#############..",
       "##############.",
-      "#############.#",
-      "#############.#",
+      "#.##.##.##.##.#",
+      "##.##.##.##.#.#",
       "##############.",
       ".###########...",
       "..#########....",
-      "...#######.....",
+      "....##.##......",
       ".#############.",
       "###############",
       "..###########..",
@@ -494,6 +496,7 @@ export function makePuzzle(size: number, rng: Rng = Math.random): Puzzle {
     const picture: Picture = [];
     for (let i = 0; i < n; i++) picture.push(rng() < density ? 1 : 0);
     if (!fair(picture, size)) continue;
+    if (!fitsNarrow(clues(picture, size), size)) continue;
     if (lineSolvable(clues(picture, size), size)) return { size, solution: picture, name: "" };
   }
   const own = puzzles().filter((p) => p.size === size);
