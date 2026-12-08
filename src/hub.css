@@ -68,3 +68,14 @@
 .art-sudoku i:nth-child(2), .art-sudoku i:nth-child(3), .art-sudoku i:nth-child(4), .art-sudoku i:nth-child(7), .art-sudoku i:nth-child(8) { background: #4a3aa0; }
 .art-glimmer { display: grid; grid-template-columns: 1fr; place-items: center; padding: 7px; }
 .art-glimmer svg { width: 100%; height: 100%; display: block; }
+.art-dusk { grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 7px; background: #1b1836; }
+.art-dusk i { border-radius: 50%; aspect-ratio: 1; background: #2a2650; border: 1.5px solid #3a3566; }
+.art-dusk i:nth-child(2), .art-dusk i:nth-child(4), .art-dusk i:nth-child(5), .art-dusk i:nth-child(6), .art-dusk i:nth-child(8) { background: #f5a742; border-color: #f5a742; box-shadow: 0 0 6px rgba(245, 167, 66, 0.6); }
+.art-etch { grid-template-columns: repeat(5, 1fr); gap: 1px; padding: 7px; background: #3a2b21; }
+.art-etch i { border-radius: 1px; aspect-ratio: 1; background: #f4ead8; }
+.art-etch i:nth-child(2), .art-etch i:nth-child(4), .art-etch i:nth-child(n+6):nth-child(-n+15), .art-etch i:nth-child(17), .art-etch i:nth-child(18), .art-etch i:nth-child(19), .art-etch i:nth-child(23) { background: #2b1e18; }
+.art-plumb { display: grid; grid-template-columns: 1fr; place-items: center; padding: 6px; background: #22302f; }
+.art-plumb svg { width: 100%; height: 100%; display: block; }
+.art-twins { grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px; background: #241640; }
+.art-twins i { border-radius: 5px; background: #3b2366; border: 1.5px solid #ff8a65; color: #ff8a65; font-size: 16px; line-height: 1; }
+.art-twins i:nth-child(1), .art-twins i:nth-child(4) { background: #fbf7ee; border-color: #fbf7ee; }
