@@ -2,7 +2,7 @@
 title: "Game Hub"
 source: "https://github.com/HansHugli/gamehub"
 summary: "A set of small games (puzzles, cards and a farming game) as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
-updated: "2026-12-07"
+updated: "2026-12-08"
 version: "0.2.1"
 ---
 
@@ -10,7 +10,7 @@ version: "0.2.1"
 
 ## What it does
 
-Game Hub is a website of small games for a quick break. Each game is a plain web page, made to play well in Safari on a phone: nothing on a page can be selected, and a swipe is never taken by the browser. It is a static site written in TypeScript, built with Vite and published on GitHub Pages at https://hanshugli.github.io/gamehub/. A hub page links to each game.
+Game Hub is a website of small games for a quick break. Each game is a plain web page, made to play well in Safari on a phone: nothing on a page can be selected, and a swipe is never taken by the browser. It is a static site written in TypeScript, built with Vite and published on GitHub Pages at https://hanshugli.github.io/gamehub/. A hub page links to each of its fourteen games.
 
 ## Features
 
@@ -26,6 +26,7 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Plumb**: turn the pipe pieces until water from the centre reaches every one with no open ends and no loops; 5 × 5, 7 × 7 or 9 × 9, with undo and a hint that sets one pipe right and locks it.
 - **Dusk**: a lights-out puzzle on 4 × 4, 5 × 5 or 6 × 6; a tap flips a light and its four neighbours; put them all out in as few taps as the par, with undo and a hint.
 - **Twins**: turn two cards at a time to find matching pairs of shapes; 12, 20 or 30 cards, counting turns and keeping the fewest for each size, with no clock.
+- **Thread**: link each pair of matching marks with paths that fill every square and never cross; 5 × 5, 7 × 7, 9 × 9 or 11 × 11, each puzzle made on the spot with one answer; drag from a mark to draw, and crossing a path cuts it back; undo, a hint that draws one pair's path and locks it; the number solved kept for each size; the game in progress saved in the browser; no clock.
 - **Mossbank Farm**: a farming game on one map, seen from above and drawn as pixel art in code; tap to walk, dig, plant, water and pick; twelve crops over four seasons of fourteen days; trees, rocks and weeds to clear for wood, stone and fibre; a shipping bin, a village shop, a workbench that makes sprinklers; energy, food, sleep, rain and snow; three villagers with their own hours, who warm to talk and presents; a hen house and a byre to mend, hens that lay eggs and cows that give milk, fed on hay and fonder for a fuss; a rod, and nine kinds of fish in the pond that bite by season, weather and hour, caught by a tap as the float goes under; a kitchen in the farmhouse with twelve dishes; an old quarry down a lane, for stone, copper and iron ore and quartz; a farmhouse that the village carpenter builds bigger, with a kitchen that cooks eight more dishes and an upstairs to sleep better in; a dog or a cat that comes to stay and grows fond; twenty goals in a journal; a layout for a phone upright or on its side, and for a tablet; sounds made in code for every action, with rain to hear, and a switch in the menu to turn them off; a tune for each season, played in code, with its own switch; a backup of the whole farm as a file or as text, to keep safe or to carry to another phone.
 - **Home screen and offline**: the hub and Mossbank Farm can be added to a phone's home screen, with their own icons, and open full screen from there; a service worker keeps every page and file in the browser, so the games open with no network, and a new build replaces them on the next visit.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
@@ -49,7 +50,7 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 
 - Each player's games are saved in that browser's local storage, under keys that start with `gamehub.`. Nothing is kept on a server.
 - Clearing site data, or a private window, loses saved games and scores; the games still play without saving. Mossbank Farm asks the browser to keep its data, which a browser may refuse.
-- The four newest games use `gamehub.etch.game.v1` and `gamehub.etch.records.v1`, `gamehub.plumb.game.v1` and `gamehub.plumb.records.v1`, `gamehub.dusk.game.v1` and `gamehub.dusk.records.v1`, and `gamehub.twins.game.v1` and `gamehub.twins.best.v1`.
+- The five newest games use `gamehub.etch.game.v1` and `gamehub.etch.records.v1`, `gamehub.plumb.game.v1` and `gamehub.plumb.records.v1`, `gamehub.dusk.game.v1` and `gamehub.dusk.records.v1`, `gamehub.twins.game.v1` and `gamehub.twins.best.v1`, and `gamehub.thread.game.v1` and `gamehub.thread.tally.v1` (plain JSON with a count of puzzles solved for each size: "5", "7", "9", "11").
 - A Mossbank Farm backup is a file or text the player keeps wherever they choose: the saved farm, encoded, behind the mark `MOSSBANK1:`. It goes nowhere unless the player sends it.
 - The site's own pages and files are also kept in the browser's cache storage by the service worker, under a name that starts with `gamehub-`.
 - In git: the pages, the code under `src/`, the word list, the tests, the manifests and icons under `public/`, the service worker's template in `scripts/`, and the publish workflow. Not in git: `dist/` and `node_modules/`.
