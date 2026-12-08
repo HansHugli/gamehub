@@ -1,0 +1,188 @@
+/* Etch: ink on cream paper, pulled from a copper etching plate. Always dark around the paper. */
+body.etch {
+  color-scheme: dark;
+  --bg: #1b1410;
+  --panel: #2a1f18;
+  --panel-2: #3a2b21;
+  --line: #5a4434;
+  --text: #f4ead8;
+  --dim: #e0cfb4;
+  --accent: #d58a52;
+  --accent-text: #1b1006;
+  --paper: #f4ead8;
+  --ink: #2b1e18;
+  --grid: #c7b393;
+  --rule: #a5602e;
+  --done: #e8a76f;
+  /* Set from layout.ts by main.ts, so the drawing and the sums agree */
+  --clue-font: 14px;
+  --clue-gap: 4px;
+  --clue-line: 16px;
+  --gutter-pad: 6px;
+  --side: 6px;
+  background: #1b1410 linear-gradient(160deg, #241a14 0%, #1b1410 60%, #17110d 100%);
+  color: var(--text);
+}
+.etch .bar { background: rgba(42, 31, 24, 0.94); }
+.etch .veil { background: rgba(12, 8, 5, 0.68); }
+
+.etch .play {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px calc(var(--side) + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(var(--side) + env(safe-area-inset-left));
+}
+/* The field is measured for the board, so it has no padding of its own */
+.etch .field { flex: 1; min-height: 0; width: 100%; padding: 0; display: flex; overflow: hidden; }
+.etch .field.tall { overflow: auto; -webkit-overflow-scrolling: touch; }
+.etch .desk { flex: none; width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center; }
+
+/* ---- the board: clue gutters and the paper ---- */
+.board {
+  --size: 5;
+  --cell: 40px;
+  --row-gutter: 40px;
+  --col-gutter: 40px;
+  margin: auto;
+  flex: none;
+  display: grid;
+  grid-template-columns: var(--row-gutter) repeat(var(--size), var(--cell));
+  grid-template-rows: var(--col-gutter) repeat(var(--size), var(--cell));
+}
+.clue {
+  font-size: var(--clue-font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-feature-settings: "tnum";
+  font-feature-settings: "tnum";
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 400;
+  padding: 0;
+  margin: 0;
+  display: flex;
+}
+.clue span { display: block; line-height: var(--clue-line); }
+/* Column clues: numbers stacked over their column, inside the cell's width */
+.clue.col {
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: var(--gutter-pad);
+  min-width: 0;
+}
+/* Row clues: numbers across, to the left of their row */
+.clue.row {
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+  padding-right: var(--gutter-pad);
+}
+.clue.row span { margin-left: var(--clue-gap); }
+.clue.row span:first-child { margin-left: 0; }
+/* Every other clue sits on a faint band, so the eye can follow a line to the paper */
+.clue.col.band { background: rgba(244, 234, 216, 0.06); }
+.clue.row.band { background: rgba(244, 234, 216, 0.06); }
+.clue.done span {
+  color: var(--done);
+  text-decoration: underline;
+  -webkit-text-decoration-color: var(--done);
+  text-decoration-color: var(--done);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+/* The squares: buttons drawn flat, with the grid in their borders */
+.sq {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: var(--cell);
+  height: var(--cell);
+  margin: 0;
+  padding: 0;
+  border: 0 solid var(--grid);
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  border-radius: 0;
+  background: var(--paper);
+  color: #8a5532;
+  font-size: calc(var(--cell) * 0.72);
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+  position: relative;
+  transition: background-color 90ms ease-out;
+}
+.sq.top { border-top: 2px solid var(--rule); }
+.sq.left { border-left: 2px solid var(--rule); }
+.sq.five-r { border-right: 2px solid var(--rule); }
+.sq.five-b { border-bottom: 2px solid var(--rule); }
+.sq.last-r { border-right: 2px solid var(--rule); }
+.sq.last-b { border-bottom: 2px solid var(--rule); }
+.sq.filled { background: var(--ink); }
+.sq.empty::after {
+  content: "×";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-52%);
+  text-align: center;
+}
+.sq.hint {
+  outline: 3px dashed #1a4fc4;
+  outline-offset: -4px;
+  animation: etch-beckon 1.3s ease-in-out infinite;
+}
+.sq.filled.hint { outline-color: #9fdcff; }
+@keyframes etch-beckon {
+  50% { outline-color: #e07a2f; }
+}
+
+/* ---- the desk under the board ---- */
+.etch .status { min-height: 2.7em; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); font-size: 15px; line-height: 1.3; margin: 8px 0 6px; }
+.etch .status.good { color: var(--done); font-weight: 600; }
+.etch .tools { display: flex; flex-direction: column; gap: 8px; align-items: center; width: 100%; }
+.etch .tools[hidden] { display: none; }
+.modes { display: flex; width: 100%; max-width: 340px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mode {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 10px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.mode + .mode { border-left: 1px solid var(--line); }
+.mode[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+.swatch { display: inline-block; width: 20px; height: 20px; border: 2px solid #c7b393; background: var(--paper); flex: none; }
+.swatch.ink { background: var(--ink); }
+.swatch.cross { color: #8a5532; font-size: 18px; line-height: 16px; text-align: center; }
+.mode[aria-pressed="true"] .swatch { border-color: var(--accent-text); }
+.etch .actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.etch .actions .btn { font-size: 15px; padding: 9px 14px; background: var(--panel-2); color: var(--text); }
+.etch .actions .btn:disabled { opacity: 0.5; cursor: default; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .etch .play { display: grid; grid-template-columns: 1.5fr 1fr; grid-template-rows: 1fr; column-gap: 14px; align-items: stretch; }
+  .etch .field { grid-column: 1; grid-row: 1; }
+  .etch .desk { grid-column: 2; grid-row: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq { transition: none; }
+  .sq.hint { animation: none; }
+}

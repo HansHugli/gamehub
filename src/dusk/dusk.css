@@ -1,0 +1,95 @@
+/* Dusk: lamps coming on and going out against an evening sky. Always dark. */
+body.dusk {
+  color-scheme: dark;
+  --bg: #14122a;
+  --panel: #1d1a3a;
+  --panel-2: #2a2650;
+  --line: #3a3566;
+  --text: #f1eefc;
+  --dim: #c4bfe3;
+  --accent: #f5a742;
+  --accent-text: #2a1600;
+  background: #14122a linear-gradient(180deg, #14122a 0%, #1c1838 55%, #2e1d3f 100%);
+  color: var(--text);
+}
+.dusk .bar { background: rgba(29, 26, 58, 0.92); }
+.dusk .veil { background: rgba(8, 6, 20, 0.66); }
+
+.dusk .play {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+}
+.dusk .tally {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+.dusk .tally .sep { color: var(--dim); font-weight: 400; }
+.dusk .field { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.dusk .desk { flex: none; width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center; }
+
+.lights {
+  --cell: 44px;
+  --size: 5;
+  display: grid;
+  grid-template-columns: repeat(var(--size), var(--cell));
+  grid-auto-rows: var(--cell);
+  gap: calc(var(--cell) * 0.14);
+  touch-action: manipulation;
+}
+.light {
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 2px solid #5d5799;
+  background: rgba(20, 18, 42, 0.6);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out;
+}
+.light.on {
+  border-color: #ffd58a;
+  background: radial-gradient(circle at 38% 34%, #fff1cc 0%, #ffd27a 28%, #f5a742 62%, #c46a1c 100%);
+  box-shadow: 0 0 calc(var(--cell) * 0.32) rgba(245, 167, 66, 0.55), inset 0 0 calc(var(--cell) * 0.12) rgba(255, 241, 204, 0.5);
+}
+.light:active { transform: scale(0.94); }
+.light.hint {
+  outline: 3px dashed #9fe7ff;
+  outline-offset: 4px;
+  animation: beckon 1.3s ease-in-out infinite;
+}
+@keyframes beckon {
+  50% { outline-color: rgba(159, 231, 255, 0.45); }
+}
+.lights.dark .light { border-color: #3a3566; }
+
+.dusk .status { min-height: 3.9em; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--dim); font-size: 15px; line-height: 1.3; margin: 10px 0 6px; }
+.dusk .status.good { color: #ffd27a; font-weight: 600; }
+.dusk .tools { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.dusk .tools .btn { font-size: 15px; padding: 9px 14px; background: var(--panel-2); }
+.dusk .tools .btn:disabled { opacity: 0.45; cursor: default; }
+.dusk .tools[hidden] { display: none; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .dusk .play { display: grid; grid-template-columns: 1.4fr 1fr; grid-template-rows: auto 1fr; column-gap: 16px; align-items: stretch; }
+  .dusk .tally { grid-column: 2; grid-row: 1; justify-content: center; margin: 0; align-self: end; }
+  .dusk .field { grid-column: 1; grid-row: 1 / 3; }
+  .dusk .desk { grid-column: 2; grid-row: 2; justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .light { transition: none; }
+  .light.hint { animation: none; }
+}
