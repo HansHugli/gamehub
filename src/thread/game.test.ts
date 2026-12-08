@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  MAX_PAIRS,
   SIZES,
   adjacent,
+  answerOf,
+  countSolutions,
+  makePuzzle,
+  seeded,
+  solutions,
+  wellFormed,
   extend,
   finish,
   isLinked,
@@ -26,7 +33,8 @@ function puzzleOf(size: number, pairs: [number, number][]): Puzzle {
 // 0 1 2
 // 3 4 5
 // 6 7 8
-// A at 0 and 6, B at 7 and 8. Answer: A = 0,1,2,5,4,3,6 and B = 7,8.
+// A at 0 and 6, B at 7 and 8. One answer: A = 0,1,2,5,4,3,6 and B = 7,8 (the other is
+// A = 0,3,6 and B = 7,4,1,2,5,8).
 const P = puzzleOf(3, [
   [0, 6],
   [7, 8],
@@ -341,4 +349,189 @@ test("inputs are never changed", () => {
   assert.deepEqual(g, copy);
   assert.deepEqual(before, beforeCopy);
   assert.deepEqual(e, eCopy);
+  const pCopy = structuredClone(P);
+  solutions(P, 2);
+  countSolutions(P);
+  answerOf(P);
+  assert.deepEqual(P, pCopy);
 });
+
+// ---- Solver ----
+
+test("the solver finds the one answer of a 3x3 puzzle, each path from its first mark", () => {
+  // 0 1 2 / 3 4 5 / 6 7 8 with A at 0 and 2, B at 5 and 3, C at 6 and 8.
+  const Q = puzzleOf(3, [
+    [0, 2],
+    [5, 3],
+    [6, 8],
+  ]);
+  const one = [
+    [0, 1, 2],
+    [5, 4, 3],
+    [6, 7, 8],
+  ];
+  assert.deepEqual(solutions(Q), [one]);
+  assert.equal(countSolutions(Q), 1);
+  assert.deepEqual(answerOf(Q), one);
+});
+
+test("the solver finds both answers of the 3x3 puzzle P", () => {
+  const found = solutions(P, 5);
+  assert.ok(Array.isArray(found));
+  assert.deepEqual(
+    found.map((a) => JSON.stringify(a)).sort(),
+    [
+      [
+        [0, 1, 2, 5, 4, 3, 6],
+        [7, 8],
+      ],
+      [
+        [0, 3, 6],
+        [7, 4, 1, 2, 5, 8],
+      ],
+    ]
+      .map((a) => JSON.stringify(a))
+      .sort(),
+  );
+});
+
+test("a puzzle with two answers counts 2, and the limit is kept", () => {
+  const Q = puzzleOf(3, [[0, 2]]);
+  const found = solutions(Q, 5);
+  assert.ok(Array.isArray(found));
+  assert.deepEqual(
+    found.map((a) => a[0]).sort(),
+    [
+      [0, 1, 4, 3, 6, 7, 8, 5, 2],
+      [0, 3, 6, 7, 8, 5, 4, 1, 2],
+    ].sort(),
+  );
+  assert.equal(countSolutions(Q), 2);
+  assert.equal(countSolutions(Q, 1), 1);
+  const one = solutions(Q, 1);
+  assert.ok(Array.isArray(one));
+  assert.equal(one.length, 1);
+});
+
+test("a puzzle with no answer counts 0", () => {
+  assert.equal(countSolutions(puzzleOf(2, [[0, 3], [1, 2]])), 0);
+  assert.equal(answerOf(puzzleOf(2, [[0, 3], [1, 2]])), null);
+  assert.equal(countSolutions(puzzleOf(3, [[0, 1]])), 0, "squares left over");
+});
+
+test("puzzles that are not well formed have no answers", () => {
+  const bad: Puzzle[] = [
+    puzzleOf(3, [[0, 9]]),
+    puzzleOf(3, [[-1, 2]]),
+    puzzleOf(3, [[0, 0]]),
+    puzzleOf(3, [[0, 2], [2, 8]]),
+    puzzleOf(3, [[0, 1.5]]),
+    puzzleOf(0, []),
+    puzzleOf(2.5, [[0, 1]]),
+  ];
+  for (const q of bad) {
+    assert.ok(!wellFormed(q), JSON.stringify(q));
+    assert.equal(countSolutions(q), 0, JSON.stringify(q));
+  }
+  assert.ok(wellFormed(P));
+});
+
+test("the budget gives unknown rather than waiting", () => {
+  assert.equal(solutions(puzzleOf(5, [[0, 24]]), 2, 10), "unknown");
+});
+
+/** Plain search with no pruning: each pair in turn, from its first mark, every way round. */
+function bruteCount(q: Puzzle): number {
+  const n = q.size * q.size;
+  const own = new Array<number>(n).fill(-1);
+  q.pairs.forEach(([a, b], p) => {
+    own[a] = p;
+    own[b] = p;
+  });
+  let total = 0;
+  const walk = (p: number, at: number): void => {
+    if (p === q.pairs.length) {
+      if (own.every((o) => o !== -1)) total++;
+      return;
+    }
+    const goal = (q.pairs[p] as [number, number])[1];
+    for (const d of [0, 1, 2, 3]) {
+      const m = neighbour(q.size, at, d);
+      if (m === -1) continue;
+      if (m === goal) {
+        const nextPair = q.pairs[p + 1];
+        walk(p + 1, nextPair ? nextPair[0] : -1);
+      } else if (own[m] === -1) {
+        own[m] = p;
+        walk(p, m);
+        own[m] = -1;
+      }
+    }
+  };
+  walk(0, (q.pairs[0] as [number, number])[0]);
+  return total;
+}
+
+test("the solver agrees with a plain search on random 3x3 and 4x4 layouts", () => {
+  const rng = seeded(7);
+  let some = 0;
+  for (let k = 0; k < 300; k++) {
+    const size = k % 2 === 0 ? 3 : 4;
+    const cells = Array.from({ length: size * size }, (_, i) => i);
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [cells[i], cells[j]] = [cells[j] as number, cells[i] as number];
+    }
+    const count = 1 + Math.floor(rng() * (size === 3 ? 3 : 4));
+    const pairs: [number, number][] = [];
+    for (let p = 0; p < count; p++) pairs.push([cells[2 * p] as number, cells[2 * p + 1] as number]);
+    const q = puzzleOf(size, pairs);
+    const expected = bruteCount(q);
+    const found = solutions(q, 1000);
+    assert.ok(Array.isArray(found));
+    assert.equal(found.length, expected, JSON.stringify(q));
+    if (expected > 0) some++;
+    for (const answer of found) {
+      assert.ok(isSolved({ ...newGame(q), paths: answer }), JSON.stringify(q));
+    }
+  }
+  assert.ok(some > 20, `layouts with an answer: ${some}`);
+});
+
+// ---- Generator and the uniqueness proof ----
+
+const SEEDS_PER_SIZE: Record<number, number> = { 5: 10, 7: 10, 9: 10, 11: 12 };
+
+for (const size of SIZES) {
+  test(`made ${size}x${size} puzzles have exactly one answer, fill the board and never start solved`, (t) => {
+    const times: number[] = [];
+    for (let seed = 1; seed <= (SEEDS_PER_SIZE[size] as number); seed++) {
+      const t0 = performance.now();
+      const q = makePuzzle(size, seeded(seed * 7919 + size));
+      const ms = performance.now() - t0;
+      times.push(Math.round(ms));
+      assert.ok(ms < 3000, `seed ${seed} took ${ms} ms`);
+
+      assert.ok(wellFormed(q));
+      assert.equal(q.size, size);
+      assert.ok(q.pairs.length >= 2 && q.pairs.length <= MAX_PAIRS[size], `${q.pairs.length} pairs`);
+
+      const found = solutions(q, 2);
+      assert.ok(Array.isArray(found));
+      assert.equal(found.length, 1, `seed ${seed}: exactly one answer`);
+      const answer = found[0] as number[][];
+      const solved = { ...newGame(q), paths: answer };
+      assert.ok(isSolved(solved));
+      assert.deepEqual(
+        owners(solved).filter((o) => o === -1),
+        [],
+        "every square used",
+      );
+      for (const path of answer) assert.ok(path.length >= 3, "paths of three squares or more");
+
+      assert.ok(!isSolved(newGame(q)), "never starts solved");
+      assert.deepEqual(makePuzzle(size, seeded(seed * 7919 + size)), q, "same seed, same puzzle");
+    }
+    t.diagnostic(`${size}x${size} make times (ms): ${times.join(", ")}`);
+  });
+}
