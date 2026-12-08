@@ -79,3 +79,5 @@
 .art-twins { grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px; background: #241640; }
 .art-twins i { border-radius: 5px; background: #3b2366; border: 1.5px solid #ff8a65; color: #ff8a65; font-size: 16px; line-height: 1; }
 .art-twins i:nth-child(1), .art-twins i:nth-child(4) { background: #fbf7ee; border-color: #fbf7ee; }
+.art-farm { display: grid; grid-template-columns: 1fr; place-items: center; padding: 5px; }
+.art-farm svg { width: 100%; height: 100%; display: block; }

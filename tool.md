@@ -1,7 +1,7 @@
 ---
 title: "Game Hub"
 source: "https://github.com/HansHugli/gamehub"
-summary: "A set of small puzzle and card games as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
+summary: "A set of small games (puzzles, cards and a farming game) as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
 updated: "2026-12-07"
 version: "0.1.7"
 ---
@@ -26,6 +26,8 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Plumb**: turn the pipe pieces until water from the centre reaches every one with no open ends and no loops; 5 × 5, 7 × 7 or 9 × 9, with undo and a hint that sets one pipe right and locks it.
 - **Dusk**: a lights-out puzzle on 4 × 4, 5 × 5 or 6 × 6; a tap flips a light and its four neighbours; put them all out in as few taps as the par, with undo and a hint.
 - **Twins**: turn two cards at a time to find matching pairs of shapes; 12, 20 or 30 cards, counting turns and keeping the fewest for each size, with no clock.
+- **Mossbank Farm**: a farming game on one map, seen from above and drawn as pixel art in code; tap to walk, dig, plant, water and pick; twelve crops over four seasons of fourteen days; trees, rocks and weeds to clear for wood, stone and fibre; a shipping bin, a village shop, a workbench that makes sprinklers; energy, food, sleep, rain and snow; three villagers with their own hours, who warm to talk and presents; a hen house and a byre to mend, hens that lay eggs and cows that give milk, fed on hay and fonder for a fuss; a rod, and nine kinds of fish in the pond that bite by season, weather and hour, caught by a tap as the float goes under; a kitchen in the farmhouse with twelve dishes; an old quarry down a lane, for stone, copper and iron ore and quartz; a farmhouse that the village carpenter builds bigger, with a kitchen that cooks eight more dishes and an upstairs to sleep better in; a dog or a cat that comes to stay and grows fond; twenty goals in a journal; a layout for a phone upright or on its side, and for a tablet; sounds made in code for every action, with rain to hear, and a switch in the menu to turn them off; a tune for each season, played in code, with its own switch; a backup of the whole farm as a file or as text, to keep safe or to carry to another phone.
+- **Home screen and offline**: the hub and Mossbank Farm can be added to a phone's home screen, with their own icons, and open full screen from there; a service worker keeps every page and file in the browser, so the games open with no network, and a new build replaces them on the next visit.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
 
 ## Set up instructions
@@ -46,16 +48,19 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 ## Where its data lives
 
 - Each player's games are saved in that browser's local storage, under keys that start with `gamehub.`. Nothing is kept on a server.
+- Clearing site data, or a private window, loses saved games and scores; the games still play without saving. Mossbank Farm asks the browser to keep its data, which a browser may refuse.
 - The four newest games use `gamehub.etch.game.v1` and `gamehub.etch.records.v1`, `gamehub.plumb.game.v1` and `gamehub.plumb.records.v1`, `gamehub.dusk.game.v1` and `gamehub.dusk.records.v1`, and `gamehub.twins.game.v1` and `gamehub.twins.best.v1`.
-- Clearing site data, or a private window, loses saved games and scores; the games still play without saving.
-- In git: the pages, the code under `src/`, the word list, the tests and the publish workflow. Not in git: `dist/` and `node_modules/`.
+- A Mossbank Farm backup is a file or text the player keeps wherever they choose: the saved farm, encoded, behind the mark `MOSSBANK1:`. It goes nowhere unless the player sends it.
+- The site's own pages and files are also kept in the browser's cache storage by the service worker, under a name that starts with `gamehub-`.
+- In git: the pages, the code under `src/`, the word list, the tests, the manifests and icons under `public/`, the service worker's template in `scripts/`, and the publish workflow. Not in git: `dist/` and `node_modules/`.
 
 ## Limits and privacy
 
-- The pages make no network requests of their own: no accounts, no tracking, no ads, no fonts or scripts from other sites.
-- Saved games stay on one device and one browser; there is no sync.
-- Built for Safari on a phone.
+- The pages ask the network for nothing but this site's own files: no accounts, no tracking, no ads, no fonts or scripts from other sites.
+- Saved games stay on one device and one browser; there is no sync. An iPhone keeps a home screen app's saved games apart from Safari's. Only Mossbank Farm has a backup to move a game with.
+- Built for Safari on a phone; which other browsers have been tried is not checked.
 - The tests cover the rules of each game, not the screens; the screens are checked by hand.
+- Mossbank Farm has one pond to fish and no fish that fight on the line, and its only buildings to add are the two sheds and the two parts of the farmhouse; animals are not sold on, do not breed and do not grow old. The quarry is open ground on the same map, not a cave with levels. Only one pet stays, its name is chosen from four, and it cannot be given away. Its layouts for a phone on its side and for a tablet were checked in Edge at those sizes, not on the devices. Its screens were checked in Edge at a phone's size, not yet on an iPhone. Its sounds and its music were measured, not heard: each was rendered and its loudness checked, and the tunes' notes were checked against their chords. A phone set to silent plays none of them. Its backup, the service worker and loading with no network were checked in Edge, not on an iPhone: adding to the home screen there, and saving a backup through the phone's share sheet, have not been tried.
 - The repo and the site are public.
 
 ## Notes & Troubleshooting
