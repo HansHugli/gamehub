@@ -25,7 +25,7 @@ See [tool.md](tool.md) for what the app does, where its data lives and its limit
 
 ## The hub
 
-- **Best results on the hub**: each card shows its game's best saved result in one line (best score, fewest turns, or puzzles solved), read from the browser; a game not yet played shows none. Mossbank Farm keeps no result, so its card has no line. The hub only reads what the games saved and never changes it. The readers are in `src/best.ts`.
+- **Best results on the hub**: each card shows its game's best saved result in one line (best score, fewest turns, or puzzles solved), read from the browser; a game not yet played shows none. Mossbank Farm keeps no result, so its card has no line. The line is read-only: the hub only reads what the games saved and never changes it. The readers are in `src/best.ts`.
 
 ## On the home screen, and with no network
 
