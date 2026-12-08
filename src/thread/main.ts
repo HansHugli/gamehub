@@ -29,35 +29,8 @@ import {
   type Size,
   type Tally,
 } from "./game.ts";
+import { PALETTE, type Floss } from "./palette.ts";
 
-interface Floss {
-  fill: string;
-  ink: string;
-  name: string;
-}
-
-const DARK = "#160f22";
-const LIGHT = "#ffffff";
-
-/** One colour per pair, the first six (used at 5 × 5) the furthest apart. */
-const PALETTE: readonly Floss[] = [
-  { fill: "#ff4d5e", ink: DARK, name: "red" },
-  { fill: "#ffd83d", ink: DARK, name: "yellow" },
-  { fill: "#38c6ff", ink: DARK, name: "sky" },
-  { fill: "#8ee04a", ink: DARK, name: "lime" },
-  { fill: "#ff5fd2", ink: DARK, name: "magenta" },
-  { fill: "#ff9636", ink: DARK, name: "orange" },
-  { fill: "#f5f1e8", ink: DARK, name: "white" },
-  { fill: "#1fd6b0", ink: DARK, name: "teal" },
-  { fill: "#a77bff", ink: DARK, name: "violet" },
-  { fill: "#4a73ff", ink: LIGHT, name: "blue" },
-  { fill: "#ffa8c8", ink: DARK, name: "pink" },
-  { fill: "#d2a06a", ink: DARK, name: "tan" },
-  { fill: "#2fae55", ink: LIGHT, name: "green" },
-  { fill: "#c2185b", ink: LIGHT, name: "crimson" },
-  { fill: "#a9b3bd", ink: DARK, name: "silver" },
-  { fill: "#b8a62a", ink: DARK, name: "gold" },
-];
 const LETTERS = "ABCDEFGHIJKLMNOP";
 
 const SVG = "http://www.w3.org/2000/svg";
