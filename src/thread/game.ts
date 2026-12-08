@@ -50,6 +50,19 @@ export function adjacent(size: number, a: number, b: number): boolean {
   return false;
 }
 
+/**
+ * The cell next to `from` that is one side step closer to `to`, along the axis with the larger
+ * gap first (rows on a tie), or -1 when `from` is `to` or either is off the board. A fast drag
+ * that skips squares is walked one square at a time with this.
+ */
+export function stepToward(size: number, from: number, to: number): number {
+  if (!inBoard(size, from) || !inBoard(size, to) || from === to) return -1;
+  const dr = Math.floor(to / size) - Math.floor(from / size);
+  const dc = (to % size) - (from % size);
+  if (Math.abs(dr) >= Math.abs(dc)) return from + Math.sign(dr) * size;
+  return from + Math.sign(dc);
+}
+
 function inBoard(size: number, cell: number): boolean {
   return Number.isInteger(cell) && cell >= 0 && cell < size * size;
 }

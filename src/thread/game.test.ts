@@ -30,6 +30,7 @@ import {
   saveGame,
   restore,
   validPath,
+  stepToward,
   type Game,
   type Puzzle,
 } from "./game.ts";
@@ -37,6 +38,37 @@ import {
 function puzzleOf(size: number, pairs: [number, number][]): Puzzle {
   return { size, pairs };
 }
+
+test("stepToward takes one side step closer, larger gap first", () => {
+  // 5 x 5: cell = row * 5 + column
+  assert.equal(stepToward(5, 0, 4), 1); // same row, to the right
+  assert.equal(stepToward(5, 4, 0), 3); // same row, to the left
+  assert.equal(stepToward(5, 2, 22), 7); // same column, down
+  assert.equal(stepToward(5, 22, 2), 17); // same column, up
+  assert.equal(stepToward(5, 0, 13), 1); // 2 rows, 3 columns: columns first
+  assert.equal(stepToward(5, 0, 11), 5); // 2 rows, 1 column: rows first
+  assert.equal(stepToward(5, 0, 6), 5); // a tie goes by rows
+  assert.equal(stepToward(5, 7, 7), -1);
+  assert.equal(stepToward(5, -1, 3), -1);
+  assert.equal(stepToward(5, 3, 25), -1);
+  // Every step is to a neighbour, and walking always arrives
+  for (const size of [5, 11]) {
+    for (let from = 0; from < size * size; from++) {
+      for (let to = 0; to < size * size; to++) {
+        let at = from;
+        let steps = 0;
+        while (at !== to) {
+          const next = stepToward(size, at, to);
+          assert.ok(adjacent(size, at, next), `${size}: ${at} -> ${next}`);
+          at = next;
+          steps++;
+        }
+        const gap = Math.abs(Math.floor(to / size) - Math.floor(from / size)) + Math.abs((to % size) - (from % size));
+        assert.equal(steps, gap);
+      }
+    }
+  }
+});
 
 // 0 1 2
 // 3 4 5
