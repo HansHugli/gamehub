@@ -197,6 +197,26 @@ export const BEST: Readonly<Record<string, BestSource>> = {
   twofold: { key: "gamehub.twofold.best.v1", read: readTwofold },
 };
 
+/**
+ * Built-in sample texts, one per game that keeps a result, for pictures of the hub
+ * (`?sample`). Each gives its reader its longest plausible line. Never written anywhere.
+ */
+export const SAMPLES: Readonly<Record<string, string>> = {
+  balance: '{"solved":12345,"unaided":9876}',
+  cube: JSON.stringify(Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String(i + 1), { rolls: 12, aided: false }]))),
+  decant: '{"solved":12345,"unaided":9876}',
+  dusk: '{"4":{"solved":4321,"atPar":3210,"fewest":5},"5":{"solved":4321,"atPar":3210,"fewest":8},"6":{"solved":4321,"atPar":3210,"fewest":11}}',
+  etch: '{"sizes":{"5":{"solved":4321,"unaided":3210},"10":{"solved":4321,"unaided":3210},"15":{"solved":4321,"unaided":3210}},"drawn":[]}',
+  glimmer: '[{"score":1842500,"level":12,"seconds":1830,"moves":238,"day":"2026-12-01"}]',
+  ladder: '{"solved":12345,"atBest":9876,"queue":[]}',
+  plumb: '{"5":{"solved":4321,"unaided":3210,"best":12},"7":{"solved":4321,"unaided":3210,"best":30},"9":{"solved":4321,"unaided":3210,"best":60}}',
+  solitaire: '{"back":"teal","won":12345}',
+  sudoku: '{"solved":12345,"unaided":9876}',
+  thread: '{"5":3210,"7":3210,"9":3210,"11":3210}',
+  twins: '{"30":123}',
+  twofold: "1234567",
+};
+
 /** The line for one card, or null when the id has no reader or there is nothing to show. */
 export function bestLine(id: string, text: string | null): string | null {
   if (!Object.prototype.hasOwnProperty.call(BEST, id)) return null;

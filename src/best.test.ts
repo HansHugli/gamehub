@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { BEST, bestKeys, bestLine } from "./best.ts";
+import { BEST, SAMPLES, bestKeys, bestLine } from "./best.ts";
 import { PAIRS } from "./ladder/puzzles.ts";
 import { restoreTally } from "./thread/game.ts";
 import { restoreBest } from "./twins/game.ts";
@@ -15,6 +15,39 @@ function read(id: string, value: unknown): string | null {
 const JUNK = ["", "{not json", "null", "42", '"text"', "true"];
 
 const IDS = ["balance", "cube", "decant", "dusk", "etch", "farm", "glimmer", "ladder", "plumb", "solitaire", "sudoku", "thread", "twins", "twofold"];
+
+test("every game that keeps a result has a sample that gives a line; the farm has none", () => {
+  for (const id of IDS) {
+    if (id === "farm") {
+      assert.equal(Object.prototype.hasOwnProperty.call(SAMPLES, id), false);
+      assert.equal(bestLine(id, null), null);
+      continue;
+    }
+    const line = bestLine(id, SAMPLES[id] ?? null);
+    assert.equal(typeof line, "string", `no sample line for ${id}`);
+    assert.ok(line!.length <= 32, `${id} sample line is long: ${line}`);
+  }
+  assert.deepEqual(Object.keys(SAMPLES).sort(), IDS.filter((id) => id !== "farm"));
+});
+
+test("each hub card carries the id of its own folder in data-best, with an empty slot", () => {
+  const hub = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const cards = [...hub.matchAll(/<a class="game" href="\.\/([a-z]+)\/" data-best="([a-z]+)">/g)];
+  assert.equal(cards.length, 14);
+  for (const [, folder, id] of cards) {
+    assert.equal(id, folder);
+    assert.ok(Object.prototype.hasOwnProperty.call(BEST, id!), `${id} has no reader`);
+  }
+  assert.equal([...hub.matchAll(/<span class="best"><\/span>/g)].length, 14);
+  assert.equal(bestLine("nosuchgame", "{}"), null);
+});
+
+test("the hub code only reads saved data", () => {
+  const hub = readFileSync(new URL("./hub.ts", import.meta.url), "utf8");
+  for (const word of ["setItem", "removeItem", ".clear(", "stored.set", "stored.remove"]) {
+    assert.equal(hub.includes(word), false, `hub.ts uses ${word}`);
+  }
+});
 
 test("the registry holds the fourteen games of the hub, with the keys their pages use", () => {
   assert.deepEqual(Object.keys(BEST).sort(), IDS);
