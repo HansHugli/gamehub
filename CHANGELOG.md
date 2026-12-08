@@ -2,6 +2,34 @@
 
 All notable changes to Game Hub are documented in this file.
 
+## [0.3.0](https://github.com/HansHugli/gamehub/compare/v0.2.1...v0.3.0) (2026-12-08)
+
+### Features
+
+* Best lines on the hub cards (W12-M3) ([25ce8fa](https://github.com/HansHugli/gamehub/commit/25ce8fa416dc9d21aeff4093aeec9473a6c51556))
+* Best-result readers for the first seven games (W12-M1) ([6db0b79](https://github.com/HansHugli/gamehub/commit/6db0b796c453aa9196d81317e3500ce296fd2024))
+* Readers for the remaining games, farm and Thread (W12-M2) ([777c6e3](https://github.com/HansHugli/gamehub/commit/777c6e32f8194f708883b5ca26bffa0ae97a6b49))
+* Thread card on the hub (W11-M7) ([0632e64](https://github.com/HansHugli/gamehub/commit/0632e6405557e90afeb99d4fa9182f724fe53e57))
+* Thread drawing by finger and mouse, undo, hint, save (W11-M5) ([d71f55d](https://github.com/HansHugli/gamehub/commit/d71f55d31e12e48211fd4512dd003b2dbf184793))
+* Thread hint, solve counts and restore (W11-M3) ([98c6582](https://github.com/HansHugli/gamehub/commit/98c658221789b218d1b595c753f5474d6801fda0))
+* Thread New game dialog with four sizes (W11-M6) ([be851b7](https://github.com/HansHugli/gamehub/commit/be851b7cbf1e6ddce8fef702d4e4a558851c9653))
+* Thread page shows a puzzle at every size (W11-M4) ([944e146](https://github.com/HansHugli/gamehub/commit/944e14631d867f59ae84e0feb7a4b6aafe6a78ad))
+* Thread rules: board, drawing, cutting, solved (W11-M1) ([8708c15](https://github.com/HansHugli/gamehub/commit/8708c152264a72b21adc57188e24266fb4daf239))
+* Thread solver, generator and uniqueness proof (W11-M2) ([e31b820](https://github.com/HansHugli/gamehub/commit/e31b8200464a981129b35020f0635f01c830e1fe))
+
+### Bug Fixes
+
+* Replace the crimson pair colour and test fill contrast against the cloth (W13-M2) ([cd0b7d9](https://github.com/HansHugli/gamehub/commit/cd0b7d91bd3263079c62c1e2ad7395b526f49d45))
+
+### Refactoring
+
+* Move Thread's palette into its own module with tests (W13-M1) ([0341cc1](https://github.com/HansHugli/gamehub/commit/0341cc18003f3702ec33d5a2d68fc8a5a1de7460))
+
+### Documentation
+
+* Best results in README and tool.md (W12-M5) ([c0c42b3](https://github.com/HansHugli/gamehub/commit/c0c42b3ca46ef721872f33d7275b8cb7ba8f6f20))
+* Thread in README and tool.md (W11-M8) ([feb024b](https://github.com/HansHugli/gamehub/commit/feb024b9c183f7bb5e11df4ecbe211dcf8a48034))
+
 ## [0.2.1](https://github.com/HansHugli/gamehub/compare/v0.2.0...v0.2.1) (2026-12-08)
 
 ### Features
