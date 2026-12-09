@@ -31,6 +31,7 @@ Game Hub is a website of small games for a quick break. Each game is a plain web
 - **Home screen and offline**: the hub and Mossbank Farm can be added to a phone's home screen, with their own icons, and open full screen from there; a service worker keeps every page and file in the browser, so the games open with no network, and a new build replaces them on the next visit.
 - **Best results on the hub**: each card shows its game's best saved result in one line (best score, fewest turns, or puzzles solved), read from the browser; a game not yet played shows none, and Mossbank Farm, which keeps no result, has no line. The line is read-only: the hub only reads saved games and never changes them.
 - **Kind of game on each card**: beside each game's name, its card shows one word for the kind of game: Logic, Puzzle, Cards, Memory, Words, Match or Building.
+- **Game names are headings**: each game's name on the hub is a real heading, so a screen reader such as VoiceOver can jump from game to game.
 - **Saved games**: each game keeps the game in progress and its score, record or settings in the browser, so a game can be left and picked up again.
 
 ## Set up instructions

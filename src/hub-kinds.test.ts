@@ -69,7 +69,7 @@ test("the kind sits on the name's line, straight after the name", () => {
   for (const card of cards) {
     assert.match(
       card.inner,
-      /<span class="about">\s*<([a-z0-9]+)>[^<\r\n]+<\/\1> <small class="kind">[^<\r\n]+<\/small>\r?\n/,
+      /<div class="about">\s*<([a-z0-9]+)>[^<\r\n]+<\/\1> <small class="kind">[^<\r\n]+<\/small>\r?\n/,
       `card "${card.folder}" does not put the kind straight after the name`,
     );
   }

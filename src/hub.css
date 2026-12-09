@@ -20,6 +20,7 @@
 .about { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 3px; flex: 1; min-width: 0; }
 .about > :not(:first-child):not(.kind) { flex: 0 0 100%; min-width: 0; }
 .about > :first-child { font-size: 18px; font-weight: 700; min-width: 0; }
+.about h2 { font-size: 18px; font-weight: 700; line-height: inherit; color: inherit; letter-spacing: normal; margin: 0; }
 .about .kind {
   font-size: 14px;
   font-weight: 400;
