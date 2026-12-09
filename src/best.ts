@@ -33,10 +33,10 @@ function num(n: number): string {
 function object(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
-/** "Solved: 12, 9 unaided", leaving out the second part when it is 0, and null when nothing is solved. */
+/** "Solved: 12 (9 unaided)", leaving out the second part when it is 0, and null when nothing is solved. */
 function solvedLine(solved: number, other: number, word: string): string | null {
   if (solved <= 0) return null;
-  return other > 0 ? `Solved: ${num(solved)}, ${num(other)} ${word}` : `Solved: ${num(solved)}`;
+  return other > 0 ? `Solved: ${num(solved)} (${num(other)} ${word})` : `Solved: ${num(solved)}`;
 }
 
 /** Balance, Decant, Sudoku: `{solved, unaided}`, both whole numbers (as their readTally). */

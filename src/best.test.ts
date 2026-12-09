@@ -30,6 +30,21 @@ test("every game that keeps a result has a sample that gives a line; the farm ha
   assert.deepEqual(Object.keys(SAMPLES).sort(), IDS.filter((id) => id !== "farm"));
 });
 
+test("a sample line with two numbers puts the second in brackets", () => {
+  const expected: Record<string, string> = {
+    balance: "Solved: 12,345 (9,876 unaided)",
+    decant: "Solved: 12,345 (9,876 unaided)",
+    sudoku: "Solved: 12,345 (9,876 unaided)",
+    dusk: "Solved: 12,963 (9,630 at par)",
+    etch: "Solved: 12,963 (9,630 unaided)",
+    plumb: "Solved: 12,963 (9,630 unaided)",
+    ladder: "Solved: 12,345 (9,876 at best)",
+  };
+  for (const [id, line] of Object.entries(expected)) {
+    assert.equal(bestLine(id, SAMPLES[id] ?? null), line);
+  }
+});
+
 test("each hub card carries the id of its own folder in data-best, with an empty slot", () => {
   const hub = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const cards = [...hub.matchAll(/<a class="game" href="\.\/([a-z]+)\/" data-best="([a-z]+)">/g)];
@@ -86,7 +101,7 @@ test("an id with no reader gives null", () => {
 
 for (const id of ["balance", "decant", "sudoku"]) {
   test(`${id}: solved and unaided`, () => {
-    assert.equal(read(id, { solved: 12, unaided: 9 }), "Solved: 12, 9 unaided");
+    assert.equal(read(id, { solved: 12, unaided: 9 }), "Solved: 12 (9 unaided)");
     assert.equal(read(id, { solved: 1234, unaided: 0 }), "Solved: 1,234");
     assert.equal(read(id, { solved: 0, unaided: 0 }), null);
     assert.equal(read(id, []), null);
@@ -113,7 +128,7 @@ test("dusk: totals over the sizes", () => {
     "5": { solved: 4, atPar: 2, fewest: 9 },
     "6": { solved: 3, atPar: 0, fewest: null },
   };
-  assert.equal(read("dusk", records), "Solved: 12, 5 at par");
+  assert.equal(read("dusk", records), "Solved: 12 (5 at par)");
   assert.equal(read("dusk", { "4": { solved: 2, atPar: 0, fewest: null } }), "Solved: 2");
   const zeros = { "4": { solved: 0, atPar: 0, fewest: null }, "5": { solved: 0, atPar: 0, fewest: null }, "6": { solved: 0, atPar: 0, fewest: null } };
   assert.equal(read("dusk", zeros), null);
@@ -122,7 +137,7 @@ test("dusk: totals over the sizes", () => {
   assert.equal(read("dusk", { "4": { solved: -2, atPar: 0, fewest: null } }), null);
   assert.equal(read("dusk", { "4": { solved: 2, atPar: 1, fewest: 1.5 } }), null);
   // A valid size next to a broken one counts only the valid one
-  assert.equal(read("dusk", { "4": { solved: 2, atPar: 3, fewest: null }, "5": { solved: 7, atPar: 1, fewest: 8 } }), "Solved: 7, 1 at par");
+  assert.equal(read("dusk", { "4": { solved: 2, atPar: 3, fewest: null }, "5": { solved: 7, atPar: 1, fewest: 8 } }), "Solved: 7 (1 at par)");
 });
 
 test("etch: totals over the sizes", () => {
@@ -130,14 +145,14 @@ test("etch: totals over the sizes", () => {
     sizes: { "5": { solved: 4, unaided: 4 }, "10": { solved: 3, unaided: 2 }, "15": { solved: 1, unaided: 0 } },
     drawn: ["heart"],
   };
-  assert.equal(read("etch", records), "Solved: 8, 6 unaided");
+  assert.equal(read("etch", records), "Solved: 8 (6 unaided)");
   assert.equal(read("etch", { sizes: { "5": { solved: 1, unaided: 0 } }, drawn: [] }), "Solved: 1");
   assert.equal(read("etch", { sizes: { "5": { solved: 0, unaided: 0 }, "10": { solved: 0, unaided: 0 }, "15": { solved: 0, unaided: 0 } }, drawn: ["a"] }), null);
   assert.equal(read("etch", { drawn: [] }), null);
   assert.equal(read("etch", []), null);
   assert.equal(read("etch", { sizes: { "5": { solved: 1, unaided: 2 } } }), null);
   assert.equal(read("etch", { sizes: { "5": { solved: 1.5, unaided: 0 } } }), null);
-  assert.equal(read("etch", { sizes: { "5": { solved: 1, unaided: 2 }, "15": { solved: 2, unaided: 1 } } }), "Solved: 2, 1 unaided");
+  assert.equal(read("etch", { sizes: { "5": { solved: 1, unaided: 2 }, "15": { solved: 2, unaided: 1 } } }), "Solved: 2 (1 unaided)");
 });
 
 test("glimmer: the top score", () => {
@@ -164,7 +179,7 @@ test("glimmer: the top score", () => {
 });
 
 test("ladder: solved and at best", () => {
-  assert.equal(read("ladder", { solved: 12, atBest: 7, queue: [3, 0, 5] }), "Solved: 12, 7 at best");
+  assert.equal(read("ladder", { solved: 12, atBest: 7, queue: [3, 0, 5] }), "Solved: 12 (7 at best)");
   // The queue empties as play goes on; that is still a valid record
   assert.equal(read("ladder", { solved: 40, atBest: 0, queue: [] }), "Solved: 40");
   assert.equal(read("ladder", { solved: 0, atBest: 0, queue: [1, 2] }), null);
@@ -183,7 +198,7 @@ test("plumb: totals over the sizes", () => {
     "7": { solved: 4, unaided: 3, best: 30 },
     "9": { solved: 2, unaided: 1, best: null },
   };
-  assert.equal(read("plumb", records), "Solved: 12, 9 unaided");
+  assert.equal(read("plumb", records), "Solved: 12 (9 unaided)");
   assert.equal(read("plumb", { "5": { solved: 1200, unaided: 0, best: null } }), "Solved: 1,200");
   const zeros = { "5": { solved: 0, unaided: 0, best: null }, "7": { solved: 0, unaided: 0, best: null }, "9": { solved: 0, unaided: 0, best: null } };
   assert.equal(read("plumb", zeros), null);
@@ -195,7 +210,7 @@ test("plumb: totals over the sizes", () => {
   assert.equal(read("plumb", { "5": { solved: 3, unaided: 1.5, best: null } }), null);
   assert.equal(read("plumb", { "5": { solved: 3, unaided: 1, best: 2.5 } }), null);
   // A valid size next to a broken one counts only the valid one
-  assert.equal(read("plumb", { "5": { solved: 3, unaided: 1 }, "9": { solved: 2, unaided: 2, best: 40 } }), "Solved: 2, 2 unaided");
+  assert.equal(read("plumb", { "5": { solved: 3, unaided: 1 }, "9": { solved: 2, unaided: 2, best: 40 } }), "Solved: 2 (2 unaided)");
 });
 
 test("solitaire: wins", () => {
