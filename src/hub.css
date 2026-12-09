@@ -18,7 +18,7 @@
 }
 .game:active { transform: scale(0.99); }
 .about { display: grid; gap: 3px; flex: 1; min-width: 0; }
-.about strong { font-size: 18px; }
+.about h2 { font-size: 18px; font-weight: 700; line-height: inherit; color: inherit; letter-spacing: normal; margin: 0; }
 .about span { color: var(--dim); font-size: 14px; line-height: 1.35; }
 .about .best { color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
 .about .best:empty { display: none; }
