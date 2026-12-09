@@ -22,9 +22,9 @@ function hubCards(html: string): Card[] {
   for (const match of html.matchAll(/<a class="game" href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)) {
     const href = match[1] ?? "";
     const inner = match[2] ?? "";
-    const name = unescapeHtml((/<strong>([\s\S]*?)<\/strong>/.exec(inner)?.[1] ?? "").trim());
+    const name = unescapeHtml((/<h2>([\s\S]*?)<\/h2>/.exec(inner)?.[1] ?? "").trim());
     const folder = /^\.\/([a-z0-9-]+)\/$/.exec(href)?.[1] ?? "";
-    assert.ok(name !== "", `card linking "${href}" shows no name in a <strong>`);
+    assert.ok(name !== "", `card linking "${href}" shows no name in an <h2>`);
     assert.ok(folder !== "", `card "${name}" links "${href}", which is not of the form ./<folder>/`);
     cards.push({ name, href, folder });
   }
