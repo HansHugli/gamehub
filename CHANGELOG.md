@@ -2,6 +2,17 @@
 
 All notable changes to Game Hub are documented in this file.
 
+## [0.4.0](https://github.com/HansHugli/gamehub/compare/v0.3.0...v0.4.0) (2026-12-09)
+
+### Features
+
+* Game names on hub cards become h2 headings (W17-M1) ([f104276](https://github.com/HansHugli/gamehub/commit/f104276ff4105620dc3c988bb0d39998f01c4c9b))
+* Kind of game beside each name on the hub cards (W16-M1) ([0932522](https://github.com/HansHugli/gamehub/commit/0932522ab36aecfdfb83dcb9abdaf1104c2f0d08))
+
+### Bug Fixes
+
+* Two-number lines read "Solved 12,345 (9,876 unaided)" (W15-M1) ([b61f714](https://github.com/HansHugli/gamehub/commit/b61f71448c33619cebca3c8246ff122ccf014e86))
+
 ## [0.3.0](https://github.com/HansHugli/gamehub/compare/v0.2.1...v0.3.0) (2026-12-08)
 
 ### Features
