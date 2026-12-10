@@ -2,6 +2,8 @@
 
 All notable changes to Game Hub are documented in this file.
 
+## [0.4.1](https://github.com/HansHugli/gamehub/compare/v0.4.0...v0.4.1) (2026-12-10)
+
 ## [0.4.0](https://github.com/HansHugli/gamehub/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 ### Features

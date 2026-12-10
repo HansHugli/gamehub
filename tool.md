@@ -3,7 +3,7 @@ title: "Game Hub"
 source: "https://github.com/HansHugli/gamehub"
 summary: "A set of small games (puzzles, cards and a farming game) as plain web pages, built to play well in a phone's browser, published on GitHub Pages."
 updated: "2026-12-09"
-version: "0.4.0"
+version: "0.4.1"
 ---
 
 # Game Hub
