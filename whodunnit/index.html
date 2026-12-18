@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#241a26" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Whodunnit" />
+    <title>Whodunnit</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23241a26'/%3E%3Cpath d='M16 8 L28 14 L16 20 L4 14 Z' fill='%238a6a48'/%3E%3Cpath d='M4 14 L16 20 L16 26 L4 20 Z' fill='%235a4038'/%3E%3Cpath d='M28 14 L16 20 L16 26 L28 20 Z' fill='%23a5835c'/%3E%3Ccircle cx='16' cy='10' r='3' fill='%23f0d98c'/%3E%3C/svg%3E" />
+    <script type="module" crossorigin src="../assets/whodunnit-Du6EgKU_.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/defineProperty-9iNhjkFV.js">
+    <link rel="modulepreload" crossorigin href="../assets/pad-BBnxa_GV.js">
+    <link rel="modulepreload" crossorigin href="../assets/save-CyGBJqWs.js">
+    <link rel="stylesheet" crossorigin href="../assets/defineProperty-CUdHqTjK.css">
+    <link rel="stylesheet" crossorigin href="../assets/whodunnit-FAj1pA70.css">
+  </head>
+  <body class="game-page whodunnit">
+    <header class="bar">
+      <a class="btn back" href="../" aria-label="Back to all games">‹ Games</a>
+      <h1>Whodunnit</h1>
+      <button class="btn" id="menu-open" data-pad="start" type="button" aria-haspopup="dialog">Menu</button>
+    </header>
+    <aside class="whodunnit-guide" id="guide" aria-live="polite" aria-label="Guide" hidden>
+      <p class="whodunnit-guide-step" id="guide-step"></p>
+      <p class="whodunnit-guide-text" id="guide-text"></p>
+    </aside>
+    <div class="whodunnit-play" id="play">
+      <main class="whodunnit-stage" id="stage">
+        <canvas class="whodunnit-house" id="house" role="img" aria-label="The house, seen from above; tap a person to question them; tap furniture to search it, or the sleuth to search the floor; tap a found passage to go through it; tap a room to walk there"></canvas>
+        <canvas class="whodunnit-weather" id="weather" aria-hidden="true"></canvas>
+        <canvas class="whodunnit-house3d" id="house3d" hidden aria-label="The house in 3D; drag to turn it, pinch or scroll to zoom, tap as in the plain view"></canvas>
+        <p class="whodunnit-status" id="status" aria-live="polite"></p>
+        <p class="whodunnit-padkeys" id="pad-keys" hidden><b>A</b> go · <b>LT RT</b> choose, the floor too · <b>Y</b> notebook · <b>LB RB</b> floor · <b>X</b> hint · <b>☰</b> menu<span id="pad-keys-3d" hidden> · <b>R stick</b> look round · <b>View</b> camera</span></p>
+        <button type="button" class="whodunnit-side-reopen" id="side-reopen" aria-controls="notebook">‹ Notebook</button>
+        <div class="whodunnit-turn" role="group" aria-label="Turn the view">
+          <button type="button" class="whodunnit-turn-btn whodunnit-view-btn" id="view-mode" aria-label="Where the camera stands" hidden>Above</button>
+          <button type="button" class="whodunnit-turn-btn" id="turn-left" aria-label="Turn the house one way">⟲</button>
+          <button type="button" class="whodunnit-turn-btn" id="turn-right" aria-label="Turn the house the other way">⟳</button>
+        </div>
+        <nav class="whodunnit-floors" id="floors" aria-label="Floors">
+          <button type="button" class="whodunnit-candle" id="candle-leave" aria-label="Leave a candle burning here" hidden><span class="whodunnit-candle-mark" aria-hidden="true"></span><span class="whodunnit-candle-word" id="candle-leave-word">Leave a candle</span></button>
+        </nav>
+      </main>
+      <aside class="whodunnit-notebook" id="notebook" aria-labelledby="notebook-title">
+        <p class="whodunnit-side-case"></p>
+        <div class="whodunnit-side-tabs" role="tablist" aria-label="Case">
+          <button type="button" class="whodunnit-side-tab" role="tab" data-side="notebook" aria-selected="false">Notebook</button>
+          <button type="button" class="whodunnit-side-tab" role="tab" data-side="grid" aria-selected="false">Deductions</button>
+          <button type="button" class="whodunnit-side-tab whodunnit-side-tab-next" role="tab" data-side="next" aria-selected="false">Next steps</button>
+        </div>
+        <div class="whodunnit-nb-head">
+          <div class="whodunnit-nb-titles">
+            <h2 id="notebook-title" tabindex="-1">Notebook</h2>
+          </div>
+          <button type="button" class="whodunnit-nb-close" id="notebook-close">Close</button>
+          <button type="button" class="whodunnit-side-hide" id="notebook-hide" title="Hide the notebook, for more room for the house">Hide ›</button>
+        </div>
+        <div class="whodunnit-nb-tabs" role="tablist" aria-label="Notebook parts">
+          <button type="button" class="whodunnit-nb-tab" role="tab" id="nb-tab-clues" data-part="clues" aria-controls="nb-clues" aria-selected="true">Clues</button>
+          <button type="button" class="whodunnit-nb-tab" role="tab" id="nb-tab-timeline" data-part="timeline" aria-controls="nb-timeline" aria-selected="false" tabindex="-1">Timeline</button>
+          <button type="button" class="whodunnit-nb-tab" role="tab" id="nb-tab-suspects" data-part="suspects" aria-controls="nb-suspects" aria-selected="false" tabindex="-1">Suspects</button>
+          <button type="button" class="whodunnit-nb-tab" role="tab" id="nb-tab-means" data-part="means" aria-controls="nb-means" aria-selected="false" tabindex="-1">Means</button>
+        </div>
+        <ul class="whodunnit-colour-key" aria-label="What the coloured edges mean"><li class="whodunnit-key-found">Found</li><li class="whodunnit-key-people">People</li><li class="whodunnit-key-ghost">Ghosts</li><li class="whodunnit-key-body">Body and weapons</li><li class="whodunnit-key-house">Passages and key</li></ul>
+        <div class="whodunnit-nb-body">
+          <section class="whodunnit-nb-part" role="tabpanel" id="nb-clues" aria-labelledby="nb-tab-clues">
+            <p class="whodunnit-nb-empty">Clues you gather are written here, each with where it came from.</p>
+          </section>
+          <section class="whodunnit-nb-part" role="tabpanel" id="nb-timeline" aria-labelledby="nb-tab-timeline" hidden>
+            <p class="whodunnit-nb-empty">Times you learn are set out here in order.</p>
+          </section>
+          <section class="whodunnit-nb-part" role="tabpanel" id="nb-suspects" aria-labelledby="nb-tab-suspects" hidden>
+            <p class="whodunnit-nb-empty">Everyone in the house, and what you know of them so far.</p>
+          </section>
+          <section class="whodunnit-nb-part" role="tabpanel" id="nb-means" aria-labelledby="nb-tab-means" hidden>
+            <p class="whodunnit-nb-empty">Every means that could have been used, the ones in play marked.</p>
+          </section>
+        </div>
+      </aside>
+      <aside class="whodunnit-gridpanel" id="grid-panel" aria-labelledby="grid-title">
+        <p class="whodunnit-side-case"></p>
+        <div class="whodunnit-side-tabs" role="tablist" aria-label="Case">
+          <button type="button" class="whodunnit-side-tab" role="tab" data-side="notebook" aria-selected="false">Notebook</button>
+          <button type="button" class="whodunnit-side-tab" role="tab" data-side="grid" aria-selected="false">Deductions</button>
+          <button type="button" class="whodunnit-side-tab whodunnit-side-tab-next" role="tab" data-side="next" aria-selected="false">Next steps</button>
+        </div>
+        <div class="whodunnit-grid-head">
+          <h2 id="grid-title" tabindex="-1">Deductions</h2>
+          <button type="button" class="whodunnit-hint-btn" id="hint-ask" aria-haspopup="dialog" disabled>Hint <span class="whodunnit-hint-used" id="hint-used"></span></button>
+          <button type="button" class="whodunnit-accuse-btn" id="accuse-ask" aria-haspopup="dialog" disabled>Accuse</button>
+          <button type="button" class="whodunnit-nb-close" id="grid-close">Close</button>
+          <button type="button" class="whodunnit-side-hide" id="grid-hide" title="Hide the grid, for more room for the house">Hide ›</button>
+        </div>
+        <div class="whodunnit-grid-tools">
+          <button type="button" class="whodunnit-grid-tool" id="grid-undo" disabled title="Undo the last change to the grid (Ctrl+Z)">↶ Undo</button>
+          <button type="button" class="whodunnit-grid-tool" id="grid-redo" disabled title="Redo the change undone (Ctrl+Y)">↷ Redo</button>
+          <button type="button" class="whodunnit-grid-tool" id="cube-open" aria-haspopup="dialog" title="The grid as a cube you can turn (an experiment)">Cube</button>
+        </div>
+        <p class="whodunnit-grid-lead whodunnit-grid-rule" id="grid-rule"></p>
+        <p class="whodunnit-grid-lead" id="grid-lead">Tap a square: once for ✗, again for ✓, again to clear. A ✓ crosses out the rest of its row and column. Stuck? Hint gives the next step and the clues behind it.</p>
+        <div class="whodunnit-grid-body">
+          <div class="whodunnit-stairs" id="stairs"></div>
+          <section class="whodunnit-gridsum" aria-labelledby="gridsum-title">
+            <h3 class="whodunnit-gridsum-title" id="gridsum-title">Still possible</h3>
+            <ul class="whodunnit-gridsum-list" id="grid-sum"></ul>
+          </section>
+        </div>
+      </aside>
+      <aside class="whodunnit-nextpanel" id="next-panel" aria-labelledby="next-title">
+        <p class="whodunnit-side-case"></p>
+        <div class="whodunnit-side-tabs" role="tablist" aria-label="Case">
+          <button type="button" class="whodunnit-side-tab" role="tab" data-side="notebook" aria-selected="false">Notebook</button>
+          <button type="button" class="whodunnit-side-tab" role="tab" data-side="grid" aria-selected="false">Deductions</button>
+          <button type="button" class="whodunnit-side-tab whodunnit-side-tab-next" role="tab" data-side="next" aria-selected="false">Next steps</button>
+        </div>
+        <div class="whodunnit-nb-head">
+          <div class="whodunnit-nb-titles">
+            <h2 id="next-title" tabindex="-1">Next steps</h2>
+            <p class="whodunnit-nb-case">What is still to do in this case. It never gives the answer away.</p>
+          </div>
+          <button type="button" class="whodunnit-nb-close" id="next-close">Close</button>
+          <button type="button" class="whodunnit-side-hide" id="next-hide" title="Hide the side column, for more room for the house">Hide ›</button>
+        </div>
+        <ul class="whodunnit-colour-key" aria-label="What the coloured edges mean"><li class="whodunnit-key-found">Found</li><li class="whodunnit-key-people">People</li><li class="whodunnit-key-ghost">Ghosts</li><li class="whodunnit-key-body">Body and weapons</li><li class="whodunnit-key-house">Passages and key</li><li class="whodunnit-key-deduce">Deductions</li></ul>
+        <ul class="whodunnit-next-list" id="next-list"></ul>
+      </aside>
+    </div>
+    <nav class="whodunnit-dock" id="dock" aria-label="Case">
+      <button type="button" class="whodunnit-dock-btn" id="notebook-open" aria-controls="notebook" aria-expanded="false">
+        <svg class="whodunnit-dock-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+          <rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path d="M9 3 V21" stroke="currentColor" stroke-width="1.8" />
+          <path d="M12 8 H16 M12 12 H16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          <path d="M3.5 7 H6.5 M3.5 12 H6.5 M3.5 17 H6.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+        <span>Notebook</span>
+      </button>
+    </nav>
+    <div class="veil" id="menu" hidden>
+      <section class="dialog whodunnit-menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+        <h2 id="menu-title">Menu</h2>
+        <p class="whodunnit-menu-master" id="menu-master" hidden></p>
+        <button type="button" class="whodunnit-menu-item" id="menu-chooser" aria-haspopup="dialog">Chapters and cases</button>
+        <button type="button" class="whodunnit-menu-item" id="menu-case">Read the case again</button>
+        <button type="button" class="whodunnit-menu-item" id="menu-fit">Show the whole floor</button>
+        <hr class="whodunnit-menu-sep" />
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-autocross" role="switch" aria-checked="true" aria-labelledby="menu-autocross-label" aria-describedby="menu-autocross-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-autocross-label">Cross out the rest when I tick</span>
+            <span class="whodunnit-switch-help" id="menu-autocross-help">A ✓ fills ✗ along its row and column</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-autocross-word">On</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-autofill" role="switch" aria-checked="false" aria-labelledby="menu-autofill-label" aria-describedby="menu-autofill-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-autofill-label">Fill the grid for me (practice)</span>
+            <span class="whodunnit-switch-help" id="menu-autofill-help">Marks all the clues prove, as you find them: it gives the answer away</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-autofill-word">Off</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-next" role="switch" aria-checked="true" aria-labelledby="menu-next-label" aria-describedby="menu-next-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-next-label">Show next steps</span>
+            <span class="whodunnit-switch-help" id="menu-next-help">A tab beside the notebook listing what is still to do in the case</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-next-word">On</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-allopen" role="switch" aria-checked="false" aria-labelledby="menu-allopen-label" aria-describedby="menu-allopen-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-allopen-label">Open every chapter (testing)</span>
+            <span class="whodunnit-switch-help" id="menu-allopen-help">Every case can be picked from the case list at once</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-allopen-word">Off</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-3d" role="switch" aria-checked="false" aria-labelledby="menu-3d-label" aria-describedby="menu-3d-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-3d-label">3D house (prototype)</span>
+            <span class="whodunnit-switch-help" id="menu-3d-help">The floors of the house in 3D: drag to turn, pinch or scroll to zoom</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-3d-word">Off</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-sound" role="switch" aria-checked="true" aria-labelledby="menu-sound-label" aria-describedby="menu-sound-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-sound-label">Sound</span>
+            <span class="whodunnit-switch-help" id="menu-sound-help">Rain, thunder, footsteps and creaks</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-sound-word">On</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-rain" role="switch" aria-checked="true" aria-labelledby="menu-rain-label" aria-describedby="menu-rain-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-rain-label">Rain sound</span>
+            <span class="whodunnit-switch-help" id="menu-rain-help">Thunder still rolls when it is off</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-rain-word">On</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-lightning" role="switch" aria-checked="true" aria-labelledby="menu-lightning-label" aria-describedby="menu-lightning-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-lightning-label">Lightning flashes</span>
+            <span class="whodunnit-switch-help" id="menu-lightning-help">Thunder still rolls when they are off</span>
+          </span>
+          <span class="whodunnit-switch-state" aria-hidden="true">
+            <span class="whodunnit-switch-word" id="menu-lightning-word">On</span>
+            <span class="whodunnit-switch-track"><span class="whodunnit-switch-knob"></span></span>
+          </span>
+        </button>
+        <button type="button" class="whodunnit-menu-item whodunnit-switch" id="menu-detective" aria-labelledby="menu-detective-label" aria-describedby="menu-detective-help">
+          <span class="whodunnit-switch-words">
+            <span class="whodunnit-switch-label" id="menu-detective-label">Detective</span>
+            <span class="whodunnit-switch-help" id="menu-detective-help">Tap to change who you are</span>
+          </span>
+          <span class="whodunnit-switch-state">
+            <span class="whodunnit-switch-word whodunnit-detective-name" id="menu-detective-name">Léo Dubois</span>
+          </span>
+        </button>
+        <hr class="whodunnit-menu-sep" />
+        <button type="button" class="whodunnit-menu-item" id="menu-backup" aria-haspopup="dialog">Backup…</button>
+        <button type="button" class="whodunnit-menu-item whodunnit-menu-restart" id="menu-restart" aria-haspopup="dialog">Start the case again</button>
+        <button type="button" class="whodunnit-menu-item whodunnit-menu-restart whodunnit-menu-wipe" id="menu-wipe" aria-haspopup="dialog">Start again from the beginning</button>
+        <div class="dialog-row"><button type="button" class="btn btn-primary whodunnit-menu-done" id="menu-done">Close</button></div>
+      </section>
+    </div>
+    <div class="veil" id="chooser" hidden>
+      <section class="dialog whodunnit-chooser" role="dialog" aria-modal="true" aria-labelledby="chooser-title">
+        <h2 id="chooser-title" tabindex="-1">Chapters and cases</h2>
+        <p class="whodunnit-chooser-master" id="chooser-master" hidden></p>
+        <div class="whodunnit-chooser-list" id="chooser-list"></div>
+        <div class="dialog-row"><button type="button" class="btn btn-primary whodunnit-chooser-done" id="chooser-done">Close</button></div>
+      </section>
+    </div>
+    <div class="veil" id="arrival" hidden>
+      <section class="dialog whodunnit-arrival" role="dialog" aria-modal="true" aria-labelledby="arrival-title">
+        <p class="whodunnit-arrival-master" id="arrival-master" hidden>Master Detective</p>
+        <p class="whodunnit-arrival-case" id="arrival-case"></p>
+        <h2 id="arrival-title"></h2>
+        <p class="whodunnit-arrival-by" id="arrival-by" hidden></p>
+        <div class="whodunnit-arrival-text" id="arrival-text"></div>
+        <div class="whodunnit-who" id="arrival-who" hidden>
+          <p class="whodunnit-who-ask" id="arrival-who-ask">Who is the detective?</p>
+          <div class="whodunnit-who-cards" role="radiogroup" aria-labelledby="arrival-who-ask">
+            <button type="button" class="whodunnit-who-card" id="who-leo" role="radio" aria-checked="false">
+              <span class="whodunnit-who-name">Léo Dubois</span>
+              <span class="whodunnit-who-line">Bowler hat and grey overcoat</span>
+            </button>
+            <button type="button" class="whodunnit-who-card" id="who-clara" role="radio" aria-checked="false">
+              <span class="whodunnit-who-name">Clara Fontaine</span>
+              <span class="whodunnit-who-line">Cloche hat and long green coat</span>
+            </button>
+          </div>
+        </div>
+        <div class="dialog-row"><button type="button" class="btn btn-primary whodunnit-arrival-go" id="arrival-go">Begin</button></div>
+      </section>
+    </div>
+    <div class="veil" id="wipe" hidden>
+      <section class="dialog whodunnit-restart" role="dialog" aria-modal="true" aria-labelledby="wipe-title" aria-describedby="wipe-text">
+        <h2 id="wipe-title">Start again from the beginning?</h2>
+        <p class="whodunnit-restart-text" id="wipe-text">Every case, every solved chapter, your ratings and your settings are cleared, and the book opens at chapter 1, case 1, as on the first day. This cannot be undone; a backup from the menu keeps a copy first.</p>
+        <div class="dialog-row">
+          <button type="button" class="btn whodunnit-restart-cancel" id="wipe-cancel">Keep playing</button>
+          <button type="button" class="btn whodunnit-restart-go" id="wipe-go">Start again</button>
+        </div>
+      </section>
+    </div>
+    <div class="veil" id="cube" hidden>
+      <section class="dialog whodunnit-cube" role="dialog" aria-modal="true" aria-labelledby="cube-title">
+        <h2 id="cube-title">The grid as a cube</h2>
+        <p class="whodunnit-cube-help" id="cube-help">An experiment. Each ball is one suspect with one item of each other edge. Faint dots are ruled out by the grid, pale balls are still possible, gold is sure. Drag to turn it.</p>
+        <canvas class="whodunnit-cube-canvas" id="cube-canvas" role="img" aria-label="The grid drawn as a cube that can be turned"></canvas>
+        <div class="dialog-row">
+          <button type="button" class="btn" id="cube-axes">Other edges</button>
+          <button type="button" class="btn" id="cube-close">Close</button>
+        </div>
+      </section>
+    </div>
+    <div class="veil" id="restart" hidden>
+      <section class="dialog whodunnit-restart" role="dialog" aria-modal="true" aria-labelledby="restart-title" aria-describedby="restart-text">
+        <p class="whodunnit-restart-case" id="restart-case"></p>
+        <h2 id="restart-title">Start the case again?</h2>
+        <p class="whodunnit-restart-text" id="restart-text">Your notebook and every mark on the grid for this case are cleared, and you begin again at the door. Hints and wrong accusations already used still count, and a solved case stays solved.</p>
+        <div class="dialog-row">
+          <button type="button" class="btn whodunnit-restart-cancel" id="restart-cancel">Keep playing</button>
+          <button type="button" class="btn whodunnit-restart-go" id="restart-go">Start again</button>
+        </div>
+      </section>
+    </div>
+    <div class="veil" id="backup" hidden>
+      <section class="dialog whodunnit-backup" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+        <h2 id="backup-title">Backup</h2>
+        <p class="whodunnit-backup-help">A backup is everything in Whodunnit as a file or as text: every case solved, your notebooks and grids, and your settings. Keep one somewhere safe, or use it to carry your cases to another phone.</p>
+        <h3 class="whodunnit-backup-head">Back up</h3>
+        <p class="whodunnit-backup-this" id="backup-this"></p>
+        <div class="whodunnit-backup-row">
+          <button type="button" class="whodunnit-backup-btn" id="backup-file">Save a file</button>
+          <button type="button" class="whodunnit-backup-btn" id="backup-copy">Copy as text</button>
+        </div>
+        <h3 class="whodunnit-backup-head">Restore from a backup</h3>
+        <div class="whodunnit-backup-row">
+          <button type="button" class="whodunnit-backup-btn" id="backup-choose">Choose a file</button>
+          <button type="button" class="whodunnit-backup-btn" id="backup-paste">Paste</button>
+          <button type="button" class="whodunnit-backup-btn" id="backup-restore">Restore</button>
+        </div>
+        <textarea class="whodunnit-paste" id="backup-text" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="The text of a backup" placeholder="Or paste the text of a backup here"></textarea>
+        <input type="file" id="backup-file-input" accept=".txt,.json,text/plain,application/json" hidden />
+        <p class="whodunnit-backup-note" id="backup-note" aria-live="polite"></p>
+        <div class="dialog-row"><button type="button" class="btn btn-primary whodunnit-backup-done" id="backup-close">Close</button></div>
+      </section>
+    </div>
+    <div class="veil" id="confirm-restore" hidden>
+      <section class="dialog whodunnit-restore" role="dialog" aria-modal="true" aria-labelledby="restore-title" aria-describedby="restore-loss">
+        <h2 id="restore-title">Restore this backup?</h2>
+        <p class="whodunnit-restore-what" id="restore-what"></p>
+        <p class="whodunnit-restore-loss" id="restore-loss"></p>
+        <div class="dialog-row">
+          <button type="button" class="btn whodunnit-restore-keep" id="confirm-restore-keep">Keep my game</button>
+          <button type="button" class="btn whodunnit-restore-go" id="confirm-restore-yes">Restore it</button>
+        </div>
+      </section>
+    </div>
+    <div class="veil" id="talk" hidden>
+      <section class="dialog whodunnit-talk" role="dialog" aria-modal="true" aria-labelledby="talk-name">
+        <p class="whodunnit-talk-role" id="talk-role"></p>
+        <h2 id="talk-name"></h2>
+        <ul class="whodunnit-talk-list" id="talk-list" aria-label="What they said"></ul>
+        <p class="whodunnit-talk-note" id="talk-note"></p>
+        <div class="dialog-row"><button type="button" class="btn btn-primary whodunnit-talk-done" id="talk-done">Done</button></div>
+      </section>
+    </div>
+    <div class="veil" id="finds" hidden>
+      <section class="dialog whodunnit-finds" role="dialog" aria-modal="true" aria-labelledby="finds-title">
+        <p class="whodunnit-finds-room" id="finds-room"></p>
+        <h2 id="finds-title"></h2>
+        <ul class="whodunnit-finds-list" id="finds-list" aria-label="What you found"></ul>
+        <div class="dialog-row"><button type="button" class="btn btn-primary whodunnit-finds-done" id="finds-done">Done</button></div>
+      </section>
+    </div>
+    <div class="veil" id="hint" hidden>
+      <section class="dialog whodunnit-hint" role="dialog" aria-modal="true" aria-labelledby="hint-title">
+        <p class="whodunnit-hint-count" id="hint-count"></p>
+        <h2 id="hint-title">The next step</h2>
+        <p class="whodunnit-hint-step" id="hint-step"></p>
+        <p class="whodunnit-hint-lead" id="hint-lead">It follows from:</p>
+        <ol class="whodunnit-hint-clues" id="hint-clues" aria-labelledby="hint-lead"></ol>
+        <p class="whodunnit-hint-note" id="hint-note"></p>
+        <div class="dialog-row">
+          <button type="button" class="btn whodunnit-hint-mark" id="hint-mark" hidden>Mark it for me</button>
+          <button type="button" class="btn btn-primary whodunnit-hint-done" id="hint-done">Done</button>
+        </div>
+      </section>
+    </div>
+    <div class="veil" id="accuse" hidden>
+      <section class="dialog whodunnit-accuse" role="dialog" aria-modal="true" aria-labelledby="accuse-title">
+        <p class="whodunnit-accuse-count" id="accuse-count"></p>
+        <h2 id="accuse-title" tabindex="-1">Make your accusation</h2>
+        <section class="whodunnit-gridsum whodunnit-accuse-sum" id="accuse-sum-box" aria-labelledby="accuse-sum-title">
+          <h3 class="whodunnit-gridsum-title" id="accuse-sum-title">Still possible</h3>
+          <ul class="whodunnit-gridsum-list" id="accuse-sum"></ul>
+        </section>
+        <div class="whodunnit-accuse-parts" id="accuse-parts"></div>
+        <p class="whodunnit-accuse-line" id="accuse-line" aria-live="polite"></p>
+        <div class="whodunnit-accuse-result" id="accuse-result" aria-live="polite" hidden>
+          <p class="whodunnit-accuse-glasses" id="accuse-glasses" hidden></p>
+          <p class="whodunnit-accuse-lead" id="accuse-lead"></p>
+          <ol class="whodunnit-accuse-clue" id="accuse-clue"></ol>
+          <ul class="whodunnit-accuse-won" id="accuse-won"></ul>
+          <div class="whodunnit-solution" id="accuse-solution" hidden>
+            <h3 class="whodunnit-solution-head">How it was done</h3>
+            <div class="whodunnit-solution-how" id="solution-how"></div>
+            <h3 class="whodunnit-solution-head" id="solution-leads-head">How the false leads were laid</h3>
+            <div class="whodunnit-solution-leads" id="solution-leads"></div>
+            <p class="whodunnit-solution-close" id="solution-close"></p>
+          </div>
+          <p class="whodunnit-accuse-note" id="accuse-note"></p>
+        </div>
+        <div class="dialog-row">
+          <button type="button" class="btn whodunnit-accuse-cancel" id="accuse-cancel">Not yet</button>
+          <button type="button" class="btn btn-primary whodunnit-accuse-go" id="accuse-go" disabled>Accuse</button>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

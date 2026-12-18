@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1d4d72" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Harbour Town" />
+    <title>Harbour Town</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4d72'/%3E%3Cpath d='M16 6 L28 12 L16 18 L4 12 Z' fill='%2386b25c'/%3E%3Cpath d='M4 12 L16 18 L16 26 L4 20 Z' fill='%236a7f42'/%3E%3Cpath d='M28 12 L16 18 L16 26 L28 20 Z' fill='%23b3c27a'/%3E%3Crect x='13' y='7' width='5' height='6' fill='%23efe6bf'/%3E%3C/svg%3E" />
+    <script type="module" crossorigin src="../assets/harbour-DvM-ertI.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/defineProperty-9iNhjkFV.js">
+    <link rel="modulepreload" crossorigin href="../assets/save-3WVazDt6.js">
+    <link rel="stylesheet" crossorigin href="../assets/defineProperty-CUdHqTjK.css">
+    <link rel="stylesheet" crossorigin href="../assets/harbour-U8vDNeSJ.css">
+  </head>
+  <body class="game-page harbour">
+    <header class="bar">
+      <a class="btn back" href="../" aria-label="Back to all games">‹ Games</a>
+      <h1>Harbour Town</h1>
+      <p class="harbour-figures" id="figures" aria-label="City">
+        <span class="harbour-figure" id="people"></span>
+        <span class="harbour-figure" id="money"></span>
+        <span class="harbour-figure" id="loan" hidden></span>
+        <span class="harbour-figure" id="date"></span>
+      </p>
+      <div class="harbour-speeds" id="speeds" role="group" aria-label="Speed"></div>
+      <button type="button" class="btn harbour-menu-open" id="menu-open" aria-haspopup="dialog">Menu</button>
+    </header>
+    <button type="button" class="harbour-advisor" id="advisor" data-tone="calm" aria-label="Advisor">
+      <svg class="harbour-advisor-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V17h5.2v-1.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 20.5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="harbour-advisor-text" id="advisor-text"></span>
+      <span class="harbour-advisor-go" aria-hidden="true">Show ›</span>
+    </button>
+    <main class="harbour-map" id="map">
+      <canvas class="harbour-ground" id="ground" role="img" aria-label="Map of the town"></canvas>
+      <p class="harbour-status" id="status" aria-live="polite"></p>
+      <div class="harbour-corner">
+        <div class="harbour-legend" id="legend" hidden></div>
+        <div class="harbour-demand" id="demand" role="group" aria-label="Demand"></div>
+      </div>
+      <div class="harbour-turns">
+        <button type="button" class="harbour-overlay-open" id="overlay-open" aria-label="Map colours" aria-haspopup="dialog" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L22 8.5 L12 14 L2 8.5 Z" fill="currentColor"/><path d="M4.6 12.3 L2 13.8 L12 19.3 L22 13.8 L19.4 12.3 L12 16.2 Z" fill="currentColor" opacity="0.75"/></svg></button>
+        <button type="button" class="harbour-turn" id="turn-left" aria-label="Turn the map left">↺</button>
+        <button type="button" class="harbour-turn" id="turn-right" aria-label="Turn the map right">↻</button>
+      </div>
+    </main>
+    <nav class="harbour-tools" id="tools" aria-label="Tools"></nav>
+    <div class="veil" id="menu" hidden>
+      <div class="dialog harbour-menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+        <h2 id="menu-title">Menu</h2>
+        <section class="harbour-menu-part">
+          <button type="button" class="btn harbour-menu-wide" id="menu-budget" aria-haspopup="dialog">Money and taxes…</button>
+          <button type="button" class="btn harbour-menu-wide" id="menu-backup" aria-haspopup="dialog">Backup…</button>
+        </section>
+        <section class="harbour-menu-part" aria-labelledby="month-title">
+          <h3 class="harbour-menu-label" id="month-title">Month length</h3>
+          <div class="harbour-month">
+            <button type="button" class="harbour-step" id="month-shorter" aria-label="Shorter month">−</button>
+            <span class="harbour-month-value" id="month-value" aria-live="polite"></span>
+            <button type="button" class="harbour-step" id="month-longer" aria-label="Longer month">+</button>
+          </div>
+          <p class="harbour-menu-hint" id="month-fast"></p>
+        </section>
+        <section class="harbour-menu-part" aria-labelledby="sound-title">
+          <h3 class="harbour-menu-label" id="sound-title">Sound</h3>
+          <button type="button" class="harbour-switch" id="menu-sound" role="switch" aria-checked="true" aria-labelledby="sound-title">
+            <span class="harbour-switch-word" id="sound-word">On</span><span class="harbour-switch-track" aria-hidden="true"><span class="harbour-switch-knob"></span></span>
+          </button>
+          <p class="harbour-menu-hint">Building, bulldozing, growth and milestones. Quiet while paused.</p>
+        </section>
+        <div class="dialog-row">
+          <button type="button" class="btn btn-primary harbour-menu-wide" id="menu-close">Close</button>
+        </div>
+        <div class="harbour-menu-danger">
+          <button type="button" class="btn harbour-menu-wide" id="menu-new">New city…</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="budget" hidden>
+      <div class="dialog harbour-menu harbour-budget" role="dialog" aria-modal="true" aria-labelledby="budget-title">
+        <h2 id="budget-title">Money</h2>
+        <p class="harbour-budget-summary" id="budget-summary" aria-live="polite"></p>
+        <div class="harbour-budget-body" id="budget-body">
+          <section class="harbour-menu-part" aria-labelledby="budget-taxes-title">
+            <h3 class="harbour-menu-label" id="budget-taxes-title">Taxes</h3>
+            <div class="harbour-taxes" id="budget-taxes"></div>
+          </section>
+          <section class="harbour-menu-part harbour-budget-part" aria-labelledby="budget-month-title">
+            <h3 class="harbour-menu-label" id="budget-month-title">This month</h3>
+            <dl class="harbour-accounts" id="budget-income"></dl>
+            <dl class="harbour-accounts" id="budget-costs"></dl>
+            <p class="harbour-budget-net" id="budget-net"></p>
+          </section>
+          <section class="harbour-menu-part harbour-budget-part" aria-labelledby="budget-loan-title">
+            <h3 class="harbour-menu-label" id="budget-loan-title">Loan</h3>
+            <p class="harbour-loan-owed" id="budget-owed" aria-live="polite"></p>
+            <div class="harbour-loan-actions">
+              <div class="harbour-loan-action">
+                <button type="button" class="btn harbour-loan-btn" id="budget-borrow"></button>
+                <p class="harbour-loan-note" id="budget-borrow-note" hidden></p>
+              </div>
+              <div class="harbour-loan-action">
+                <button type="button" class="btn harbour-loan-btn" id="budget-repay"></button>
+                <p class="harbour-loan-note" id="budget-repay-note" hidden></p>
+              </div>
+            </div>
+            <p class="harbour-menu-hint" id="budget-no-losing"></p>
+          </section>
+        </div>
+        <div class="dialog-row">
+          <button type="button" class="btn btn-primary harbour-menu-wide" id="budget-close">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="confirm-new" hidden>
+      <div class="dialog harbour-menu" role="dialog" aria-modal="true" aria-labelledby="confirm-new-title">
+        <h2 id="confirm-new-title">Start a new city?</h2>
+        <p class="harbour-menu-hint">Your town, its money and its date are lost. This cannot be undone.</p>
+        <div class="dialog-row harbour-menu-choices">
+          <button type="button" class="btn" id="confirm-new-yes">Start a new city</button>
+          <button type="button" class="btn btn-primary" id="confirm-new-keep">Keep my city</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="backup" hidden>
+      <div class="dialog harbour-menu harbour-backup" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+        <h2 id="backup-title">Backup</h2>
+        <p class="harbour-menu-hint">A backup is your whole city as a file or as text. Keep one somewhere safe, or use it to carry the city to another phone or to the home screen.</p>
+        <section class="harbour-menu-part" aria-labelledby="backup-out-title">
+          <h3 class="harbour-menu-label" id="backup-out-title">Back up this city</h3>
+          <p class="harbour-menu-hint" id="backup-this"></p>
+          <div class="harbour-backup-row">
+            <button type="button" class="btn" id="backup-file">Save a file</button>
+            <button type="button" class="btn" id="backup-copy">Copy as text</button>
+          </div>
+        </section>
+        <section class="harbour-menu-part" aria-labelledby="backup-in-title">
+          <h3 class="harbour-menu-label" id="backup-in-title">Restore a city from a backup</h3>
+          <div class="harbour-backup-row">
+            <button type="button" class="btn" id="backup-choose">Choose a file</button>
+            <button type="button" class="btn" id="backup-paste">Paste</button>
+            <button type="button" class="btn" id="backup-restore">Restore</button>
+          </div>
+          <textarea class="harbour-paste" id="backup-text" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="The text of a backup" placeholder="Or paste the text of a backup here"></textarea>
+          <input type="file" id="backup-file-input" accept=".txt,.json,text/plain,application/json" hidden />
+          <p class="harbour-menu-hint harbour-backup-note" id="backup-note" aria-live="polite"></p>
+        </section>
+        <div class="dialog-row">
+          <button type="button" class="btn btn-primary harbour-menu-wide" id="backup-close">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="confirm-restore" hidden>
+      <div class="dialog harbour-menu" role="dialog" aria-modal="true" aria-labelledby="confirm-restore-title">
+        <h2 id="confirm-restore-title">Restore this city?</h2>
+        <p class="harbour-menu-hint harbour-restore-what" id="restore-what"></p>
+        <p class="harbour-menu-hint" id="restore-loss"></p>
+        <div class="dialog-row harbour-menu-choices">
+          <button type="button" class="btn" id="confirm-restore-yes">Restore it</button>
+          <button type="button" class="btn btn-primary" id="confirm-restore-keep">Keep my city</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="look" hidden>
+      <div class="dialog harbour-menu harbour-look" role="dialog" aria-modal="true" aria-labelledby="look-title">
+        <h2 id="look-title"></h2>
+        <ul class="harbour-look-facts" id="look-facts"></ul>
+        <section class="harbour-look-lacks" id="look-lacks" aria-labelledby="look-lacks-title">
+          <h3 class="harbour-menu-label" id="look-lacks-title">What it lacks</h3>
+          <ul id="look-lacks-list"></ul>
+        </section>
+        <div class="dialog-row">
+          <button type="button" class="btn btn-primary harbour-menu-wide" id="look-close">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="services" hidden>
+      <div class="dialog harbour-menu harbour-services" role="dialog" aria-modal="true" aria-labelledby="services-title">
+        <h2 id="services-title">Services</h2>
+        <p class="harbour-menu-hint">Tap one, then drag it beside a road. Each covers the ring around it; the harbour goes by the sea.</p>
+        <ul class="harbour-services-list" id="services-list"></ul>
+        <div class="dialog-row">
+          <button type="button" class="btn btn-primary harbour-menu-wide" id="services-close">Close</button>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="overlays" hidden>
+      <div class="dialog harbour-menu harbour-overlays" role="dialog" aria-modal="true" aria-labelledby="overlays-title">
+        <h2 id="overlays-title">Map colours</h2>
+        <ul class="harbour-overlays-list" id="overlays-list"></ul>
+        <div class="dialog-row">
+          <button type="button" class="btn btn-primary harbour-menu-wide" id="overlays-close">Close</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
